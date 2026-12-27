@@ -247,6 +247,22 @@ export function AuthModal({
     }
   };
 
+function formatOAuthError(provider: "google" | "github", rawMessage?: string | null): string {
+  const label = provider === "google" ? "Google" : "GitHub";
+  const msg = String(rawMessage || "").trim();
+  const lower = msg.toLowerCase();
+  if (lower.includes("provider is not enabled") || lower.includes("unsupported provider")) {
+    return `${label} sign-in is not yet enabled in this CIMA Supabase project. Enable ${label} under Supabase Authentication → Providers with your OAuth Client ID & Secret, or sign in with email and password.`;
+  }
+  if (lower.includes("redirect") && lower.includes("url")) {
+    return `${label} redirect URL mismatch. Ensure ${typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : "/auth/callback"} is listed in Supabase Redirect URLs.`;
+  }
+  if (lower.includes("access_denied") || lower.includes("cancelled")) {
+    return `${label} sign-in was cancelled. You can try again anytime.`;
+  }
+  return msg || `Failed to initiate ${label} authentication.`;
+}
+
   const handleOAuthSignIn = async (provider: "google" | "github") => {
     if (oauthInFlightRef.current || loading) return;
 
@@ -283,19 +299,19 @@ export function AuthModal({
       });
 
       if (error) {
-        setFormErrorMsg(error.message);
+        setFormErrorMsg(formatOAuthError(provider, error.message));
         oauthInFlightRef.current = false;
         setLoading(false);
         return;
       }
 
       if (!data?.url) {
-        setFormErrorMsg(`Unable to start ${provider} sign-in. Please try again.`);
+        setFormErrorMsg(formatOAuthError(provider, `Unable to start ${provider} sign-in. Please try again.`));
         oauthInFlightRef.current = false;
         setLoading(false);
       }
     } catch (err: any) {
-      setFormErrorMsg(err?.message || `Failed to initiate ${provider} authentication.`);
+      setFormErrorMsg(formatOAuthError(provider, err?.message));
       oauthInFlightRef.current = false;
       setLoading(false);
     }

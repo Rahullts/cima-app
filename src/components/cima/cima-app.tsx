@@ -386,28 +386,62 @@ export function CimaApp({
     };
   }, []);
 
+  // Real Library buckets (all sorted consistently for "Recent")
+  const watchedMovies = React.useMemo(
+    () =>
+      (library.movies || [])
+        .filter((m) => isWatchedStatus(m.status))
+        .sort((a, b) =>
+          String(b.watched_at || b.watched_date || b.updated_date || "").localeCompare(
+            String(a.watched_at || a.watched_date || a.updated_date || "")
+          )
+        ),
+    [library.movies]
+  );
+
+  const watchlistMovies = React.useMemo(
+    () =>
+      (library.movies || [])
+        .filter((m) => isUnwatchedStatus(m.status))
+        .sort((a, b) =>
+          String(b.created_date || b.updated_date || "").localeCompare(
+            String(a.created_date || a.updated_date || "")
+          )
+        ),
+    [library.movies]
+  );
+
+  // Personalized Homepage Hero: strictly driven by the authenticated user's Watchlist
+  // (never Watched or Favorites). Falls back to live trending discovery when empty.
+  const isPersonalizedHero = watchlistMovies.length > 0;
   const heroPool = React.useMemo(() => {
-    if (trendingItems.length > 0) return trendingItems;
-    return (library.movies || []).slice(0, 5);
-  }, [trendingItems, library.movies]);
+    if (watchlistMovies.length > 0) return watchlistMovies.slice(0, 8);
+    return trendingItems;
+  }, [watchlistMovies, trendingItems]);
+
+  const topWatchlistKey = watchlistMovies[0] ? getCompositeKey(watchlistMovies[0]) : "";
+  const prevTopWatchlistKeyRef = React.useRef<string>("");
+  React.useEffect(() => {
+    if (topWatchlistKey && topWatchlistKey !== prevTopWatchlistKeyRef.current) {
+      // Promote newly added Watchlist item straight to the featured hero slot
+      setHeroIndex(0);
+    }
+    prevTopWatchlistKeyRef.current = topWatchlistKey;
+  }, [topWatchlistKey]);
+
+  React.useEffect(() => {
+    if (heroPool.length === 0) {
+      setHeroIndex(0);
+    } else if (heroIndex >= heroPool.length) {
+      setHeroIndex(0);
+    }
+  }, [heroPool.length, heroIndex]);
 
   const { enrichMovie } = useExternalRatingsMap(heroPool);
   const enrichedHeroPool = React.useMemo(
     () => heroPool.map((m) => enrichMovie(m)),
     [heroPool, enrichMovie]
   );
-
-  // Auto-cycle hero spotlight
-  React.useEffect(() => {
-    if (activeTab !== "home" || selectedDetail || enrichedHeroPool.length <= 1) return;
-    const timer = window.setInterval(() => {
-      setHeroIndex((i) => (i + 1) % enrichedHeroPool.length);
-    }, 6500);
-    return () => window.clearInterval(timer);
-  }, [activeTab, selectedDetail, enrichedHeroPool.length]);
-
-  const featuredFilm =
-    enrichedHeroPool[heroIndex % Math.max(1, enrichedHeroPool.length)] || null;
 
   const activeFilterCount =
     (filters.type !== "all" ? 1 : 0) +
@@ -417,6 +451,20 @@ export function CimaApp({
     (filters.minRating > 0 ? 1 : 0);
 
   const isSearchActive = searchQuery.trim().length > 0 || activeFilterCount > 0;
+
+  // Auto-cycle hero spotlight intelligently without repeating the active item
+  React.useEffect(() => {
+    if (activeTab !== "home" || selectedDetail || isSearchActive || enrichedHeroPool.length <= 1) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setHeroIndex((i) => (i + 1) % enrichedHeroPool.length);
+    }, 7500);
+    return () => window.clearInterval(timer);
+  }, [activeTab, selectedDetail, isSearchActive, enrichedHeroPool.length]);
+
+  const featuredFilm =
+    enrichedHeroPool[heroIndex % Math.max(1, enrichedHeroPool.length)] || null;
 
   // Debounced live search & discovery
   React.useEffect(() => {
@@ -535,31 +583,6 @@ export function CimaApp({
       window.clearTimeout(timer);
     };
   }, [searchQuery, filters, isSearchActive, library.movies]);
-
-  // Real Library buckets (all sorted consistently for "Recent")
-  const watchedMovies = React.useMemo(
-    () =>
-      (library.movies || [])
-        .filter((m) => isWatchedStatus(m.status))
-        .sort((a, b) =>
-          String(b.watched_at || b.watched_date || b.updated_date || "").localeCompare(
-            String(a.watched_at || a.watched_date || a.updated_date || "")
-          )
-        ),
-    [library.movies]
-  );
-
-  const watchlistMovies = React.useMemo(
-    () =>
-      (library.movies || [])
-        .filter((m) => isUnwatchedStatus(m.status))
-        .sort((a, b) =>
-          String(b.created_date || b.updated_date || "").localeCompare(
-            String(a.created_date || a.updated_date || "")
-          )
-        ),
-    [library.movies]
-  );
 
   const favoriteMovies = React.useMemo(
     () =>
@@ -848,26 +871,44 @@ export function CimaApp({
               </div>
             </header>
 
-            {/* 2. FULL-BLEED CINEMATIC HERO */}
-            <section className="relative w-full h-[340px] sm:h-[385px] md:h-[440px] lg:h-[480px] overflow-hidden bg-[#08080A]">
+            {/* 2. FULL-BLEED CINEMATIC HERO (PERSONALIZED WATCHLIST → TRENDING FALLBACK) */}
+            <section className="relative w-full h-[375px] sm:h-[410px] md:h-[465px] lg:h-[505px] overflow-hidden bg-[#08080A]">
               {featuredFilm ? (
                 <>
                   <div
                     onClick={() => openDetail(featuredFilm)}
                     className="w-full h-full cursor-pointer"
                   >
-                    <div className="w-full h-full cima-ambient-hero">
+                    <div
+                      key={getCompositeKey(featuredFilm)}
+                      className="w-full h-full cima-ambient-hero transition-opacity duration-500"
+                    >
                       <CimaArtwork item={featuredFilm} variant="backdrop" />
                     </div>
-                    <div className="absolute inset-0 bg-gradient-to-b from-[#08080A]/55 via-[#08080A]/20 to-[#08080A]" />
-                    <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#08080A]/80 via-[#08080A]/25 to-[#08080A]/70 pointer-events-none" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-[#08080A]/60 via-[#08080A]/25 to-[#08080A]" />
+                    <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#08080A]/85 via-[#08080A]/30 to-[#08080A]/70 pointer-events-none" />
                   </div>
 
                   <div className="absolute bottom-5 md:bottom-8 inset-x-0 z-10">
                     <div className="max-w-[1200px] mx-auto px-5 md:px-10">
-                      <div className="flex items-center gap-2 text-[12px] md:text-[13px] text-[#E0A958] font-medium tabular-nums">
-                        {getCimaYear(featuredFilm) && <span>{getCimaYear(featuredFilm)}</span>}
-                        {getCimaYear(featuredFilm) && <span>·</span>}
+                      <div className="flex flex-wrap items-center gap-2 text-[12px] md:text-[13px] text-[#E0A958] font-medium tabular-nums">
+                        {isPersonalizedHero && (
+                          <>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#1B1B21]/90 text-[#E0A958] text-[10.5px] font-semibold tracking-wide uppercase">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#E0A958]" />
+                              From Your Watchlist
+                            </span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
+                        <span>{getMediaType(featuredFilm) === "tv" ? "TV Series" : "Movie"}</span>
+                        {getCimaYear(featuredFilm) && (
+                          <>
+                            <span>·</span>
+                            <span>{getCimaYear(featuredFilm)}</span>
+                          </>
+                        )}
+                        <span>·</span>
                         <span>{getCimaLanguageLabel(featuredFilm.original_language)}</span>
                         {heroBadge && (
                           <>
@@ -881,10 +922,16 @@ export function CimaApp({
 
                       <h1
                         onClick={() => openDetail(featuredFilm)}
-                        className="cima-display text-[30px] sm:text-[34px] md:text-[46px] font-semibold leading-[1.06] text-[#F5F5F7] mt-1 cursor-pointer line-clamp-2 max-w-2xl"
+                        className="cima-display text-[29px] sm:text-[34px] md:text-[46px] font-semibold leading-[1.06] text-[#F5F5F7] mt-1.5 cursor-pointer line-clamp-2 max-w-2xl"
                       >
                         {featuredFilm.title}
                       </h1>
+
+                      {featuredFilm.overview && (
+                        <p className="text-[12.5px] md:text-[14px] text-[#F5F5F7]/78 leading-snug line-clamp-2 max-w-xl mt-1.5">
+                          {featuredFilm.overview}
+                        </p>
+                      )}
 
                       <div className="flex flex-wrap gap-1.5 mt-2">
                         {getCimaMoodTags(featuredFilm, 3).map((tag) => (
@@ -904,19 +951,23 @@ export function CimaApp({
                             onClick={() => openDetail(featuredFilm)}
                             className="px-4 md:px-5 py-2 md:py-2.5 rounded-full bg-[#F5F5F7] text-[#08080A] text-[12.5px] md:text-[13px] font-semibold active:scale-95 transition-transform cursor-pointer"
                           >
-                            Details
+                            View Details
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleHeroWatchlistToggle(featuredFilm)}
+                            aria-label={heroSaved ? "Remove from Watchlist" : heroWatched ? "Watched" : "Add to Watchlist"}
                             className="px-4 md:px-5 py-2 md:py-2.5 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md text-[#F5F5F7] text-[12.5px] md:text-[13px] font-medium flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
                           >
-                            {heroSaved || heroWatched ? (
+                            {heroSaved ? (
+                              <>
+                                <X className="w-3.5 h-3.5 text-[#E0A958]" />
+                                <span className="text-[#E0A958]">Remove from Watchlist</span>
+                              </>
+                            ) : heroWatched ? (
                               <>
                                 <Check className="w-3.5 h-3.5 text-[#E0A958]" />
-                                <span className="text-[#E0A958]">
-                                  {heroWatched ? "Watched" : "Saved"}
-                                </span>
+                                <span className="text-[#E0A958]">Watched</span>
                               </>
                             ) : (
                               <>
@@ -934,7 +985,7 @@ export function CimaApp({
                                 key={getCompositeKey(item)}
                                 type="button"
                                 onClick={() => setHeroIndex(idx)}
-                                aria-label={`Featured ${idx + 1}`}
+                                aria-label={`Featured ${idx + 1}: ${item.title}`}
                                 className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
                                   heroIndex === idx ? "w-5 bg-[#E0A958]" : "w-1.5 bg-[#F5F5F7]/30"
                                 }`}
