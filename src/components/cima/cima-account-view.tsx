@@ -405,7 +405,7 @@ export function CimaAccountView({
                   Share-to-Watchlist PWA Receiver
                 </p>
                 <p className="text-[11.5px] text-[#A1A1AA] mt-0.5">
-                  Install CIMA from Chrome on Android to appear in the native Share sheet (`/share-target`)
+                  Install CIMA from Chrome on Android to appear in the native Share sheet (/share-target)
                 </p>
               </div>
               <Link
