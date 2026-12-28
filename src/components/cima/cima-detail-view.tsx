@@ -879,123 +879,142 @@ export function CimaDetailView({
 
   return (
     <div className="min-h-full bg-[#08080A] pb-12">
-      {/* 1. FULL-BLEED HERO BACKDROP WITH FULL 16:9 MOBILE TRAILER (NEVER HIDDEN BY POSTER) */}
-      <div className="pt-[env(safe-area-inset-top)] bg-[#08080A]">
-        <div
-          ref={heroSectionRef}
-          className="relative isolate z-0 w-full aspect-video sm:aspect-auto sm:h-[340px] md:h-[400px] lg:h-[440px] overflow-hidden [clip-path:inset(0)] bg-[#08080A]"
-        >
-          {/* Base cinematic backdrop always rendered underneath for instant load & fallback */}
-          <div className="relative z-0 w-full h-full cima-ambient-hero">
-            <CimaArtwork item={canonical} variant="backdrop" />
-          </div>
+      {/* 1. CLEAN TOP CONTROL BAR (ABOVE media frame so nothing ever hides Back or trailer controls) */}
+      <header className="sticky top-0 z-40 bg-[#08080A]/92 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-5 md:px-8 h-12 sm:h-14 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1B1B21] hover:bg-[#24242C] flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer shrink-0"
+            aria-label="Back"
+          >
+            <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
+          </button>
 
-          {/* Muted inline auto-playing YouTube trailer (full 16:9 on mobile, centered 16:9 on desktop) */}
-          {shouldAutoplayHeroTrailer && heroTrailerSrc && (
-            <div
-              aria-hidden="true"
-              className={`absolute inset-0 z-[1] flex items-center justify-center overflow-hidden [clip-path:inset(0)] pointer-events-none transition-opacity duration-700 ${
-                trailerReady ? "opacity-100" : "opacity-0"
-              }`}
-            >
-              <iframe
-                key={`${tmdbId}-${trailerKey}`}
-                ref={heroIframeRef}
-                src={heroTrailerSrc}
-                title={`${canonical.title} official trailer preview`}
-                allow="autoplay; encrypted-media; picture-in-picture"
-                onLoad={() => {
-                  // Subscribe to YouTube IFrame API events so we only fade in on actual PLAYING=1
-                  try {
-                    heroIframeRef.current?.contentWindow?.postMessage(
-                      JSON.stringify({ event: "listening", id: tmdbId, channel: "widget" }),
-                      "https://www.youtube.com"
-                    );
-                  } catch {
-                    // Non-fatal
-                  }
-                  sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onStateChange"]);
-                  sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onError"]);
-                  sendYouTubeCommand(heroIframeRef.current, "mute");
-                  if (heroInView && !isHeroPaused) {
-                    sendYouTubeCommand(heroIframeRef.current, "playVideo");
-                  } else {
-                    sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
-                  }
-                }}
-                className="w-full h-full sm:w-auto sm:h-full max-w-full aspect-video border-0 pointer-events-none"
-              />
-            </div>
-          )}
-
-          <div className="absolute inset-0 z-[2] bg-gradient-to-b from-[#08080A]/50 via-transparent to-[#08080A]/75 sm:from-[#08080A]/60 sm:via-[#08080A]/15 sm:to-[#08080A] pointer-events-none" />
-          <div className="hidden lg:block absolute inset-0 z-[2] bg-gradient-to-r from-[#08080A]/65 via-transparent to-[#08080A]/65 pointer-events-none" />
-
-          <div className="absolute inset-x-0 top-0 z-20 h-full max-w-[1160px] mx-auto pointer-events-none">
-            <button
-              type="button"
-              onClick={onBack}
-              className="pointer-events-auto absolute top-3 left-3 sm:top-5 sm:left-4 md:left-8 z-20 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-[#1B1B21]/85 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
-              aria-label="Back"
-            >
-              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-            </button>
-
-            <div className="absolute top-3.5 right-3 sm:top-6 sm:right-4 md:right-8 z-20 flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-[#1B1B21]/80 backdrop-blur-md">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#14141A]">
               <span className="w-1.5 h-1.5 rounded-full bg-[#E0A958] animate-pulse" />
-              <span className="text-[9.5px] sm:text-[10px] font-medium tracking-wider uppercase text-[#F5F5F7]/85">
+              <span className="text-[10px] font-medium tracking-wider uppercase text-[#F5F5F7]/85">
                 {shouldAutoplayHeroTrailer && trailerReady ? "Trailer" : "Preview"}
               </span>
             </div>
 
             {trailerKey ? (
               shouldAutoplayHeroTrailer && trailerReady ? (
-                <div className="pointer-events-auto absolute bottom-2.5 right-3 sm:bottom-5 sm:right-4 md:right-8 z-20 flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handleToggleHeroPlayPause}
                     aria-label={isHeroPaused ? "Play trailer preview" : "Pause trailer preview"}
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-[#1B1B21] hover:bg-[#24242C] flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
                   >
                     {isHeroPaused ? (
-                      <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-[#E0A958] text-[#E0A958] ml-0.5" />
+                      <Play className="w-3.5 h-3.5 fill-[#E0A958] text-[#E0A958] ml-0.5" />
                     ) : (
-                      <Pause className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F5F5F7]" />
+                      <Pause className="w-3.5 h-3.5 text-[#F5F5F7]" />
                     )}
                   </button>
                   <button
                     type="button"
                     onClick={handleToggleHeroMute}
                     aria-label={isHeroMuted ? "Unmute trailer" : "Mute trailer"}
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-[#1B1B21] hover:bg-[#24242C] flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
                   >
                     {isHeroMuted ? (
-                      <VolumeX className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#A1A1AA]" />
+                      <VolumeX className="w-3.5 h-3.5 text-[#A1A1AA]" />
                     ) : (
-                      <Volume2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#E0A958]" />
+                      <Volume2 className="w-3.5 h-3.5 text-[#E0A958]" />
                     )}
                   </button>
                 </div>
               ) : null
             ) : !loading ? (
-              <div className="absolute bottom-2.5 right-3 sm:bottom-5 sm:right-4 md:right-8 z-20 px-2.5 py-1 rounded-full bg-[#1B1B21]/70 backdrop-blur-md text-[10.5px] sm:text-[11px] font-medium text-[#A1A1AA]">
+              <div className="px-2.5 py-1 rounded-full bg-[#14141A] text-[10.5px] font-medium text-[#A1A1AA]">
                 No Trailer Listed
               </div>
             ) : null}
           </div>
         </div>
+      </header>
+
+      {/* 2. MATCHED MEDIA STAGE: Full 16:9 trailer on mobile; height-matched Poster (2:3) + Trailer (16:9) side-by-side on sm+ */}
+      <div className="relative overflow-hidden bg-[#08080A] sm:py-5 md:py-6">
+        {/* Soft ambient backdrop blur behind desktop stage */}
+        <div
+          aria-hidden="true"
+          className="hidden sm:block absolute inset-0 opacity-20 blur-2xl scale-110 pointer-events-none"
+        >
+          <CimaArtwork item={canonical} variant="backdrop" />
+        </div>
+        <div
+          aria-hidden="true"
+          className="hidden sm:block absolute inset-0 bg-gradient-to-b from-[#08080A]/65 via-[#08080A]/45 to-[#08080A] pointer-events-none"
+        />
+
+        <div
+          ref={heroSectionRef}
+          className="relative z-10 max-w-[1160px] mx-auto sm:px-5 md:px-8 flex flex-col sm:flex-row sm:items-center sm:gap-5 lg:gap-6"
+        >
+          {/* Desktop / Tablet Poster matched cleanly to 16:9 trailer height (zero overlap) */}
+          <div className="hidden sm:block sm:w-[164px] md:w-[192px] lg:w-[258px] xl:w-[292px] aspect-[2/3] rounded-2xl overflow-hidden shrink-0 shadow-[0_20px_48px_rgba(0,0,0,0.75)] bg-[#121216]">
+            <CimaArtwork item={canonical} variant="poster" />
+          </div>
+
+          {/* Unclipped 16:9 Trailer / Backdrop Frame (single iframe across all viewports) */}
+          <div className="relative isolate w-full sm:flex-1 sm:min-w-0 aspect-video sm:rounded-2xl overflow-hidden [clip-path:inset(0)] bg-[#0C0C10] sm:shadow-[0_20px_48px_rgba(0,0,0,0.75)]">
+            <div className="relative z-0 w-full h-full cima-ambient-hero">
+              <CimaArtwork item={canonical} variant="backdrop" />
+            </div>
+
+            {shouldAutoplayHeroTrailer && heroTrailerSrc && (
+              <div
+                aria-hidden="true"
+                className={`absolute inset-0 z-[1] overflow-hidden [clip-path:inset(0)] pointer-events-none transition-opacity duration-700 ${
+                  trailerReady ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                <iframe
+                  key={`${tmdbId}-${trailerKey}`}
+                  ref={heroIframeRef}
+                  src={heroTrailerSrc}
+                  title={`${canonical.title} official trailer preview`}
+                  allow="autoplay; encrypted-media; picture-in-picture"
+                  onLoad={() => {
+                    try {
+                      heroIframeRef.current?.contentWindow?.postMessage(
+                        JSON.stringify({ event: "listening", id: tmdbId, channel: "widget" }),
+                        "https://www.youtube.com"
+                      );
+                    } catch {
+                      // Non-fatal
+                    }
+                    sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onStateChange"]);
+                    sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onError"]);
+                    sendYouTubeCommand(heroIframeRef.current, "mute");
+                    if (heroInView && !isHeroPaused) {
+                      sendYouTubeCommand(heroIframeRef.current, "playVideo");
+                    } else {
+                      sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
+                    }
+                  }}
+                  className="w-full h-full border-0 pointer-events-none"
+                />
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* 2. POSTER + ESSENTIAL HEADER (sits cleanly BELOW full 16:9 trailer on ALL mobile phones) */}
-      <div className="max-w-[1160px] mx-auto px-5 md:px-8 mt-4 sm:-mt-16 md:-mt-24 relative z-30 pointer-events-none">
-        <div className="flex flex-col md:flex-row md:items-end gap-4 md:gap-7">
-          <div className="flex gap-4 md:gap-7 items-end flex-1 min-w-0">
-            <div className="pointer-events-auto w-[106px] sm:w-[124px] md:w-[160px] aspect-[2/3] rounded-2xl overflow-hidden shrink-0 shadow-[0_18px_40px_rgba(0,0,0,0.78)] bg-[#121216]">
+      {/* 3. POSTER (mobile) + ESSENTIAL HEADER + ACTIONS (zero overlap with trailer on any screen) */}
+      <div className="max-w-[1160px] mx-auto px-5 md:px-8 mt-4 sm:mt-1 md:mt-2 relative z-20">
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-7">
+          <div className="flex gap-4 items-end flex-1 min-w-0">
+            <div className="sm:hidden w-[106px] aspect-[2/3] rounded-2xl overflow-hidden shrink-0 shadow-[0_18px_40px_rgba(0,0,0,0.78)] bg-[#121216]">
               <CimaArtwork item={canonical} variant="poster" />
             </div>
 
-            <div className="pointer-events-auto flex-1 min-w-0 pb-1">
-              <h1 className="cima-display text-[26px] sm:text-[30px] md:text-[40px] font-semibold leading-[1.08] text-[#F5F5F7]">
+            <div className="flex-1 min-w-0 pb-0.5">
+              <h1 className="cima-display text-[26px] sm:text-[32px] md:text-[38px] font-semibold leading-[1.08] text-[#F5F5F7]">
                 {canonical.title}
               </h1>
               {canonical.original_title && canonical.original_title !== canonical.title && (

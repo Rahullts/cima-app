@@ -285,9 +285,27 @@ export function CimaApp({
         setSelectedDetail({ ...openTarget, seed: null });
       }
     }
+    const panelParam = (searchParams.get("panel") || "").trim().toLowerCase();
+    if (panelParam === "settings" || panelParam === "profile" || panelParam === "billing") {
+      setSelectedDetail(null);
+      setSelectedPerson(null);
+      setAccountTab(panelParam);
+      if (typeof window !== "undefined") {
+        // Strip transient panel param immediately so reloading/reopening always lands on Home
+        window.history.replaceState({}, "", "/");
+      }
+      return;
+    }
     const tabParam = searchParams.get("tab");
     if (tabParam) {
-      if (tabParam === "home") {
+      if (tabParam === "preferences") {
+        setSelectedDetail(null);
+        setSelectedPerson(null);
+        setAccountTab("settings");
+        if (typeof window !== "undefined") {
+          window.history.replaceState({}, "", "/");
+        }
+      } else if (tabParam === "home") {
         setAccountTab(null);
         setSelectedPerson(null);
         setActiveTab("home");
@@ -1018,16 +1036,27 @@ export function CimaApp({
           <CimaAccountView
             activeTab={accountTab}
             onTabChange={setAccountTab}
-            onBack={() => setAccountTab(null)}
+            onBack={() => {
+              setAccountTab(null);
+              if (typeof window !== "undefined" && /^\/(settings|profile|billing)\b/.test(window.location.pathname)) {
+                window.history.replaceState({}, "", "/");
+              }
+            }}
             onGoHome={() => {
               setAccountTab(null);
               setActiveTab("home");
+              if (typeof window !== "undefined" && /^\/(settings|profile|billing)\b/.test(window.location.pathname)) {
+                window.history.replaceState({}, "", "/");
+              }
             }}
             onOpenSearch={() => setQuickSearchOpen(true)}
             onOpenLibrarySection={(section) => {
               setAccountTab(null);
               setLibrarySection(section);
               setActiveTab("library");
+              if (typeof window !== "undefined" && /^\/(settings|profile|billing)\b/.test(window.location.pathname)) {
+                window.history.replaceState({}, "", "/library");
+              }
             }}
             onOpenDetail={(m) => openDetail(m)}
             autoSaveEnabled={autoSaveEnabled}

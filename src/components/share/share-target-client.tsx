@@ -1565,7 +1565,7 @@ export function ShareTargetClient() {
               Library
             </Link>
             <span aria-hidden="true">·</span>
-            <Link href="/settings?tab=preferences" className="hover:text-[#F5F5F7] transition-colors">
+            <Link href="/?panel=settings" className="hover:text-[#F5F5F7] transition-colors">
               Preferences
             </Link>
           </div>
