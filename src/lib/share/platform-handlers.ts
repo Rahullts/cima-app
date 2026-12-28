@@ -59,7 +59,7 @@ function handleInstagram(parsed: URL, normalizedUrl: string, sharedText: string)
   const path = parsed.pathname.toLowerCase();
   const contentKind: ShareContentKind = path.includes("/reel/") || path.includes("/reels/")
     ? "reel"
-    : path.includes("/p/") || path.includes("/tv/") || path.includes("/stories/")
+    : path.includes("/p/") || path.includes("/tv/") || path.includes("/stories/") || path.includes("/share/")
       ? "post"
       : "link";
 
@@ -171,7 +171,14 @@ function handleTelegram(parsed: URL, normalizedUrl: string, sharedText: string):
     parts[0] === "joinchat" ||
     parts[0] === "c";
 
-  const channelHandle = !isPrivateInvite && parts.length >= 1 ? parts[0] : undefined;
+  // Telegram public web preview URLs use `/s/<channel>/<postId>`
+  const channelHandle = isPrivateInvite
+    ? undefined
+    : parts[0] === "s" && parts.length >= 2
+      ? parts[1]
+      : parts.length >= 1
+        ? parts[0]
+        : undefined;
   const hasText = sharedText.replace(/https?:\/\/\S+/gi, "").trim().length >= 2;
 
   return {
@@ -457,8 +464,23 @@ export async function runPlatformHandler(input: {
     return handleInstagram(parsed, normalizedUrl, combinedText);
   }
 
-  // 6. WhatsApp links — check for nested target URLs in shared text or `?text=` query
+  // 6. WhatsApp links — check for private group invites or nested target URLs in shared text / `?text=`
   if (platform === "whatsapp") {
+    const isGroupInvite = parsed.hostname.toLowerCase() === "chat.whatsapp.com" || parsed.hostname.toLowerCase().endsWith(".chat.whatsapp.com");
+    if (isGroupInvite) {
+      const hasSharedContext = sharedText.replace(/https?:\/\/\S+/gi, "").trim().length >= 2;
+      return {
+        platform: "whatsapp",
+        platformLabel: "WhatsApp",
+        contentKind: "message",
+        normalizedUrl,
+        originalUrl: normalizedUrl,
+        accessibility: hasSharedContext ? "limited" : "private_or_deleted",
+        note: hasSharedContext
+          ? "WhatsApp group invite links are private; analyzed the accompanying shared text."
+          : "WhatsApp group invite links are private and cannot be read by CIMA. Paste the movie recommendation text or search manually.",
+      };
+    }
     const waTextParam = parsed.searchParams.get("text") || "";
     const combinedWa = [sharedText, waTextParam].filter(Boolean).join("\n");
     const waEmbedded = extractUrlsFromText(combinedWa);

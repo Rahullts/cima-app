@@ -127,11 +127,11 @@ export async function POST(request: Request) {
       return NextResponse.redirect(errUrl.toString(), 303);
     }
 
-    // Validate URL if provided while preserving raw invalid string? Only store normalized safe URLs or empty on blocked scheme
+    // Validate URL strictly: never persist blocked/unsafe schemes (e.g. javascript:) in cookies
     let safeUrl = "";
     if (rawUrl) {
       const check = validateAndNormalizeShareUrl(rawUrl);
-      safeUrl = check.ok && check.normalizedUrl ? check.normalizedUrl : rawUrl.slice(0, 300);
+      safeUrl = check.ok && check.normalizedUrl ? check.normalizedUrl : "";
     }
 
     const fingerprint = computeShareFingerprint({ title, text, url: safeUrl, mediaMeta });

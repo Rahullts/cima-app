@@ -640,10 +640,46 @@ export function analyzeSharedText(input: {
     }
   }
 
+  // 4b. Explicit "<Title> (YEAR)" mentions in user text (e.g. "Best Tamil thriller Maharaja (2024)")
+  // Checked before platform metadataTitle so user-written captions win over generic video titles.
+  const userTextOnly = stripWhatsAppAndChatPrefixes(
+    stripEmojisAndFormatting([input.title || "", input.text || "", input.metadataText || ""].filter(Boolean).join("\n"))
+  );
+  const titleYearRegex =
+    /(?<![\p{L}\p{N}])([A-Z0-9][\p{L}\p{N}:'’\-]*(?:\s+[A-Z0-9][\p{L}\p{N}:'’\-]*){0,4})\s*[\[(]\s*(19[2-9]\d|20[0-2]\d)\s*[\])]/gu;
+  let tym: RegExpExecArray | null;
+  while ((tym = titleYearRegex.exec(userTextOnly)) !== null) {
+    const rawSpan = tym[0].trim();
+    const rawTitlePart = tym[1].trim();
+    const yr = Number(tym[2]);
+    // Trim leading non-title genre/filler words ("Tamil thriller Maharaja" -> "Maharaja")
+    const cleanedSpan = cleanCandidateTitle(rawTitlePart);
+    const abbr = resolveAbbreviation(cleanedSpan);
+    const cand = abbr?.title || cleanedSpan;
+    if (isReasonableTitleCandidate(cand, creators)) {
+      pushQuery({
+        raw: rawSpan,
+        query: cand,
+        year: abbr?.year ?? yr,
+        language: abbr?.language ?? extractLanguageFromText(userTextOnly) ?? globalLanguage,
+        mediaTypeHint: abbr?.mediaType ?? (TV_HINT_REGEX.test(userTextOnly) ? "tv" : mediaTypeHint),
+      });
+    }
+  }
+
   // 5. Segmented YouTube / social headline parsing ("Vikram | Review | Lokesh Kanagaraj", "Memento (2000) — Ending Explained")
   if (!isMultiTitle) {
-    const headlineSources = [input.metadataTitle, input.title, lines[0]].filter(Boolean) as string[];
+    const metaTitle = (input.metadataTitle || "").trim();
+    const hasSeparateUserText = Boolean((input.text || "").replace(/https?:\/\/\S+/gi, "").trim());
+    const headlineSources = [metaTitle, input.title, lines[0]].filter(Boolean) as string[];
+    const seenSrc = new Set<string>();
     for (const src of headlineSources) {
+      if (seenSrc.has(src)) continue;
+      seenSrc.add(src);
+      // Do not bleed year/language from separate user caption onto external oEmbed metadataTitle
+      const isIsolatedMeta = Boolean(metaTitle && src === metaTitle && hasSeparateUserText);
+      const srcYear = isIsolatedMeta ? extractYearFromSnippet(src) : extractYearFromSnippet(src) ?? globalYear;
+      const srcLang = isIsolatedMeta ? extractLanguageFromText(src) : extractLanguageFromText(src) ?? globalLanguage;
       const segments = src
         .split(/\s*(?:\||•|—|–|\/\/|:\s+(?=(?:review|explained|official|trailer|teaser|ending|why|how|the\s+best|must|reaction)))\s*|\s+-\s+/i)
         .map((s) => s.trim())
@@ -657,8 +693,8 @@ export function analyzeSharedText(input: {
           pushQuery({
             raw: seg,
             query: cand,
-            year: abbr?.year ?? extractYearFromSnippet(seg) ?? globalYear,
-            language: abbr?.language ?? extractLanguageFromText(seg) ?? globalLanguage,
+            year: abbr?.year ?? extractYearFromSnippet(seg) ?? srcYear,
+            language: abbr?.language ?? extractLanguageFromText(seg) ?? srcLang,
             mediaTypeHint: abbr?.mediaType ?? (TV_HINT_REGEX.test(seg) ? "tv" : mediaTypeHint),
           });
         }

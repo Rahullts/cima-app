@@ -5,7 +5,7 @@
 // - Never stores video binaries, auth tokens, API responses, or private library records
 // - Uses network-first navigation so app updates are always fresh
 
-const SHELL_CACHE = "cima-shell-v1";
+const SHELL_CACHE = "cima-shell-v2";
 const SHARE_INBOX_CACHE = "cima-share-inbox-v1";
 const SHARE_TTL_MS = 30 * 60 * 1000; // 30 minutes max retention
 const SHARE_DEDUPE_WINDOW_MS = 15 * 1000; // 15s duplicate intent guard
@@ -62,12 +62,40 @@ async function pruneExpiredShares(cache) {
   }
 }
 
+const SW_TRACKING_PARAMS = new Set([
+  "fbclid", "gclid", "dclid", "msclkid", "igsh", "igshid", "si", "pp", "feature",
+  "ref", "ref_src", "ref_url", "s", "t", "share_id", "share", "mibextid", "sfnsn",
+  "rdid", "context", "app", "src", "mc_cid", "mc_eid",
+]);
+
+function normalizeShareUrlForSw(rawUrl) {
+  if (!rawUrl) return "";
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    parsed.hash = "";
+    const toDelete = [];
+    parsed.searchParams.forEach((_v, k) => {
+      const lk = k.toLowerCase();
+      if (lk.startsWith("utm_") || SW_TRACKING_PARAMS.has(lk)) toDelete.push(k);
+    });
+    for (const k of toDelete) parsed.searchParams.delete(k);
+    if (parsed.pathname.length > 1 && parsed.pathname.endsWith("/")) {
+      parsed.pathname = parsed.pathname.slice(0, -1);
+    }
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
 async function handleShareTargetPost(request) {
   try {
     const formData = await request.formData();
     const title = safeStr(String(formData.get("title") || ""), MAX_TITLE_LEN);
     const text = safeStr(String(formData.get("text") || ""), MAX_TEXT_LEN);
-    const url = safeStr(String(formData.get("url") || ""), MAX_URL_LEN);
+    const rawUrl = safeStr(String(formData.get("url") || ""), MAX_URL_LEN);
+    const url = normalizeShareUrlForSw(rawUrl);
 
     const rawFiles = [
       ...formData.getAll("media"),
