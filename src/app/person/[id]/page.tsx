@@ -1,5 +1,15 @@
-import { AppShell } from "@/components/layout/app-shell";
-import PersonDetailClient from "./person-detail-client";
+import * as React from "react";
+import { CimaApp } from "@/components/cima/cima-app";
+
+export const dynamic = "force-dynamic";
+
+function CimaRouteFallback() {
+  return (
+    <div className="min-h-[100dvh] w-full bg-[#08080A] flex items-center justify-center text-[#A1A1AA] text-[13px] cima-body">
+      Loading CIMA…
+    </div>
+  );
+}
 
 export default async function PersonDetailPage({
   params,
@@ -7,10 +17,12 @@ export default async function PersonDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const parsedId = Number(id);
+  const validId = Number.isInteger(parsedId) && parsedId > 0 ? parsedId : null;
 
   return (
-    <AppShell>
-      <PersonDetailClient id={id} />
-    </AppShell>
+    <React.Suspense fallback={<CimaRouteFallback />}>
+      <CimaApp initialTab="home" initialPersonId={validId} />
+    </React.Suspense>
   );
 }
