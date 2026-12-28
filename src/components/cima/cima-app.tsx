@@ -32,6 +32,7 @@ import {
   getCimaYear,
 } from "@/components/cima/cima-visuals";
 import {
+  CimaQuickSearchModal,
   DEFAULT_CIMA_FILTERS,
   FilterBottomSheet,
   ProfileBottomSheet,
@@ -316,6 +317,7 @@ export function CimaApp({
   // Overlays
   const [voiceOpen, setVoiceOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = React.useState(false);
   const [profilePulse, setProfilePulse] = React.useState(false);
   const [autoSaveEnabled, setAutoSaveEnabled] = React.useState(true);
 
@@ -346,7 +348,7 @@ export function CimaApp({
 
   // Keyboard Escape closes open overlays smoothly on desktop
   React.useEffect(() => {
-    if (!voiceOpen && !filterOpen && !profileOpen) return;
+    if (!voiceOpen && !filterOpen && !profileOpen && !quickSearchOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (voiceOpen) {
@@ -354,11 +356,12 @@ export function CimaApp({
         }
         setFilterOpen(false);
         setProfileOpen(false);
+        setQuickSearchOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [voiceOpen, filterOpen, profileOpen]);
+  }, [voiceOpen, filterOpen, profileOpen, quickSearchOpen]);
 
   React.useEffect(() => {
     setAutoSaveEnabled(getAutoSaveSharedPreference(activeUid));
@@ -984,6 +987,7 @@ export function CimaApp({
             mediaType={selectedDetail.mediaType}
             seedMovie={selectedDetail.seed}
             onBack={() => setSelectedDetail(null)}
+            onOpenDetail={(m, t) => openDetail(m, t)}
             onOpenPerson={openPerson}
             onToast={showToast}
           />
@@ -1002,7 +1006,7 @@ export function CimaApp({
               setAccountTab(null);
               setActiveTab("home");
             }}
-            onOpenSearch={goHomeAndFocusSearch}
+            onOpenSearch={() => setQuickSearchOpen(true)}
             onOpenProfile={() => {
               setSelectedPerson(null);
               setAccountTab("profile");
@@ -1019,7 +1023,7 @@ export function CimaApp({
               setAccountTab(null);
               setActiveTab("home");
             }}
-            onOpenSearch={goHomeAndFocusSearch}
+            onOpenSearch={() => setQuickSearchOpen(true)}
             onOpenLibrarySection={(section) => {
               setAccountTab(null);
               setLibrarySection(section);
@@ -2032,6 +2036,16 @@ export function CimaApp({
           void signOut();
         }}
         onClose={() => setProfileOpen(false)}
+      />
+
+      {/* In-place Quick Search Modal (used from Settings, Profile, Plans, and Person views) */}
+      <CimaQuickSearchModal
+        isOpen={quickSearchOpen}
+        libraryMovies={library.movies || []}
+        onClose={() => setQuickSearchOpen(false)}
+        onSelectMovie={(m, t) => openDetail(m, t)}
+        onToggleWatchlist={(e, m) => void handleQuickWatchlist(e, m)}
+        onToggleFavorite={(e, m) => void handleQuickFavorite(e, m)}
       />
 
       {/* Subtle Borderless Toast */}

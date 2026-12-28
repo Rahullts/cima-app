@@ -141,7 +141,7 @@ export function CimaAccountView({
     <div className="min-h-[100dvh] bg-[#08080A] pb-16">
       {/* Unified minimal CIMA header: Back + CIMA logo + ONLY Search icon & Profile icon */}
       <header className="sticky top-0 z-30 bg-[#08080A]/92 backdrop-blur-md pt-[max(0.85rem,env(safe-area-inset-top))] pb-3">
-        <div className="max-w-[780px] mx-auto px-4 md:px-6 flex items-center justify-between gap-3">
+        <div className="max-w-[540px] mx-auto px-4 md:px-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -186,7 +186,7 @@ export function CimaAccountView({
         </div>
       </header>
 
-      <div className="max-w-[780px] mx-auto px-5 md:px-6 pt-5 space-y-6">
+      <div className="max-w-[540px] mx-auto px-4 md:px-5 pt-4 space-y-4">
         {/* Clean single tab bar combining Profile, Settings, and Plans & Billing */}
         <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#121216]">
           {(
@@ -200,7 +200,7 @@ export function CimaAccountView({
               key={t.id}
               type="button"
               onClick={() => onTabChange(t.id)}
-              className={`py-2 px-2 rounded-xl text-[12px] md:text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`py-1.5 px-2 rounded-xl text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 activeTab === t.id
                   ? "bg-[#24242C] text-[#F5F5F7]"
                   : "text-[#A1A1AA] hover:text-[#F5F5F7]"
@@ -212,13 +212,13 @@ export function CimaAccountView({
         </div>
 
         {/* ================================================================
-            TAB 1: PROFILE — matches CIMA's clean profile UI + short history note
+            TAB 1: PROFILE — compact CIMA profile UI + short history note
            ================================================================ */}
         {activeTab === "profile" && (
-          <div className="space-y-4">
-            <section className="p-5 rounded-3xl bg-[#121216] space-y-5">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-[#1B1B21] overflow-hidden flex items-center justify-center shrink-0">
+          <div className="space-y-3">
+            <section className="p-3.5 rounded-2xl bg-[#121216] space-y-3.5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#1B1B21] overflow-hidden flex items-center justify-center shrink-0">
                   {user?.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
@@ -227,22 +227,22 @@ export function CimaAccountView({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="cima-display text-[20px] font-semibold text-[#E0A958]">
+                    <span className="cima-display text-[15px] font-semibold text-[#E0A958]">
                       {initials || "C"}
                     </span>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <h1 className="cima-display text-[22px] md:text-[25px] font-semibold text-[#F5F5F7] leading-tight truncate">
+                  <h1 className="cima-display text-[17px] font-semibold text-[#F5F5F7] leading-tight truncate">
                     {displayName}
                   </h1>
-                  <p className="text-[12.5px] text-[#A1A1AA] mt-0.5 truncate">
+                  <p className="text-[11px] text-[#A1A1AA] mt-0.5 truncate">
                     {handleLabel}
                   </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="grid grid-cols-4 gap-1.5 text-center">
                 {[
                   { id: "watched" as const, label: "Watched", count: watched.length, accent: true },
                   { id: "watchlist" as const, label: "Watchlist", count: watchlist.length },
@@ -253,32 +253,32 @@ export function CimaAccountView({
                     key={stat.id}
                     type="button"
                     onClick={() => onOpenLibrarySection(stat.id)}
-                    className="p-3 rounded-2xl bg-[#1B1B21] hover:bg-[#24242C] transition-colors cursor-pointer"
+                    className="p-2 rounded-xl bg-[#1B1B21] hover:bg-[#24242C] transition-colors cursor-pointer"
                   >
                     <span
-                      className={`cima-display text-[18px] font-semibold block tabular-nums ${
+                      className={`cima-display text-[15px] font-semibold block tabular-nums leading-tight ${
                         stat.accent ? "text-[#E0A958]" : "text-[#F5F5F7]"
                       }`}
                     >
                       {stat.count}
                     </span>
-                    <span className="text-[10.5px] text-[#A1A1AA]">{stat.label}</span>
+                    <span className="text-[9.5px] text-[#A1A1AA]">{stat.label}</span>
                   </button>
                 ))}
               </div>
             </section>
 
             {/* Concise history summary note */}
-            <section className="p-5 rounded-3xl bg-[#121216] space-y-3">
+            <section className="p-3.5 rounded-2xl bg-[#121216] space-y-2">
               <div className="flex items-center justify-between">
-                <h2 className="cima-display text-[15px] font-semibold text-[#F5F5F7]">
+                <h2 className="cima-display text-[13.5px] font-semibold text-[#F5F5F7]">
                   Recent History
                 </h2>
                 {watched.length > 0 && (
                   <button
                     type="button"
                     onClick={() => onOpenLibrarySection("diary")}
-                    className="text-[12px] text-[#E0A958] cursor-pointer"
+                    className="text-[11px] text-[#E0A958] cursor-pointer"
                   >
                     Open Diary
                   </button>
@@ -286,28 +286,26 @@ export function CimaAccountView({
               </div>
 
               {watched.length === 0 ? (
-                <p className="text-[12.5px] text-[#A1A1AA]">
-                  No films logged yet. Mark a movie or series watched and a short summary will appear here.
+                <p className="text-[11.5px] text-[#A1A1AA]">
+                  No films logged yet. Mark a title watched to see a short summary here.
                 </p>
               ) : (
-                <div className="space-y-2">
-                  <p className="text-[12.5px] text-[#A1A1AA] leading-relaxed">
-                    You have logged <span className="text-[#F5F5F7] font-medium">{watched.length}</span>{" "}
-                    watched title{watched.length === 1 ? "" : "s"}, saved{" "}
-                    <span className="text-[#F5F5F7] font-medium">{watchlist.length}</span> to your
-                    Watchlist, and starred{" "}
+                <div className="space-y-1.5">
+                  <p className="text-[11.5px] text-[#A1A1AA] leading-relaxed">
+                    <span className="text-[#F5F5F7] font-medium">{watched.length}</span> watched ·{" "}
+                    <span className="text-[#F5F5F7] font-medium">{watchlist.length}</span> watchlist ·{" "}
                     <span className="text-[#F5F5F7] font-medium">{favorites.length}</span> favorite
                     {favorites.length === 1 ? "" : "s"}.
                   </p>
-                  <div className="pt-1 divide-y divide-[#1B1B21]">
+                  <div className="pt-0.5 divide-y divide-[#1B1B21]">
                     {watched.slice(0, 4).map((m) => (
                       <button
                         key={`${m.media_type || "movie"}:${m.tmdb_id || m.id}`}
                         type="button"
                         onClick={() => onOpenDetail(m)}
-                        className="w-full py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer group"
+                        className="w-full py-2 flex items-center justify-between gap-3 text-left cursor-pointer group"
                       >
-                        <span className="text-[13px] text-[#F5F5F7] group-hover:text-[#E0A958] truncate transition-colors">
+                        <span className="text-[12px] text-[#F5F5F7] group-hover:text-[#E0A958] truncate transition-colors">
                           {m.title}
                         </span>
                         <span className="text-[11px] text-[#6E6E78] tabular-nums shrink-0">
