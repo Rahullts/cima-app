@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, LogIn, LogOut, Share2, Sliders, X } from "lucide-react";
+import { ArrowUpRight, CreditCard, LogIn, LogOut, Share2, Sliders, User, X } from "lucide-react";
 
 export const CIMA_VOICE_PROMPTS = [
   "Unpredictable endings",
@@ -288,6 +288,7 @@ export function ProfileBottomSheet({
   counts,
   autoSaveEnabled,
   onToggleAutoSave,
+  onOpenAccount,
   onSignIn,
   onSignOut,
   onClose,
@@ -299,6 +300,7 @@ export function ProfileBottomSheet({
   counts: { watched: number; watchlist: number; favorites: number; diary: number };
   autoSaveEnabled: boolean;
   onToggleAutoSave: () => void;
+  onOpenAccount: (tab: "profile" | "settings" | "billing") => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onClose: () => void;
@@ -388,25 +390,51 @@ export function ProfileBottomSheet({
           </button>
         </div>
 
-        {/* Secondary links keeping existing routes accessible without adding main nav tabs */}
-        <div className="grid grid-cols-2 gap-2">
-          <Link
-            href="/share-target"
-            onClick={onClose}
-            className="py-2.5 px-3 rounded-2xl bg-[#1B1B21] text-[12px] font-medium text-[#F5F5F7] flex items-center justify-center gap-1.5"
+        {/* Unified CIMA account sections (no jump to legacy Cineaste UI) */}
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAccount("profile");
+            }}
+            className="py-2.5 px-2.5 rounded-2xl bg-[#1B1B21] hover:bg-[#24242C] text-[11.5px] font-medium text-[#F5F5F7] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Share2 className="w-3.5 h-3.5 text-[#E0A958]" />
-            <span>Share Receiver</span>
-          </Link>
-          <Link
-            href="/settings?tab=preferences"
-            onClick={onClose}
-            className="py-2.5 px-3 rounded-2xl bg-[#1B1B21] text-[12px] font-medium text-[#F5F5F7] flex items-center justify-center gap-1.5"
+            <User className="w-3.5 h-3.5 text-[#E0A958]" />
+            <span>Profile</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAccount("settings");
+            }}
+            className="py-2.5 px-2.5 rounded-2xl bg-[#1B1B21] hover:bg-[#24242C] text-[11.5px] font-medium text-[#F5F5F7] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
           >
             <Sliders className="w-3.5 h-3.5 text-[#A1A1AA]" />
             <span>Settings</span>
-          </Link>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAccount("billing");
+            }}
+            className="py-2.5 px-2.5 rounded-2xl bg-[#1B1B21] hover:bg-[#24242C] text-[11.5px] font-medium text-[#F5F5F7] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <CreditCard className="w-3.5 h-3.5 text-[#A1A1AA]" />
+            <span>Plans</span>
+          </button>
         </div>
+
+        <Link
+          href="/share-target"
+          onClick={onClose}
+          className="py-2.5 px-3 rounded-2xl bg-[#1B1B21] hover:bg-[#24242C] text-[12px] font-medium text-[#F5F5F7] flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <Share2 className="w-3.5 h-3.5 text-[#E0A958]" />
+          <span>Share-to-Watchlist Receiver</span>
+        </Link>
 
         {isAuthenticated ? (
           <button

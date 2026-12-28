@@ -4,10 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  Bookmark,
   Calendar,
   Check,
   Edit3,
   Grid,
+  Heart,
   List,
   Loader2,
   Mic,
@@ -19,6 +21,8 @@ import {
 } from "lucide-react";
 import {
   CimaArtwork,
+  CimaBrandLogo,
+  CimaPosterQuickActions,
   HomeNavIcon,
   LibraryNavIcon,
   ProfileNavIcon,
@@ -35,6 +39,11 @@ import {
   type CimaFilters,
 } from "@/components/cima/cima-overlays";
 import { CimaDetailView } from "@/components/cima/cima-detail-view";
+import { CimaPersonView } from "@/components/cima/cima-person-view";
+import {
+  CimaAccountView,
+  type CimaAccountTab,
+} from "@/components/cima/cima-account-view";
 import { filterSafePublicMovies } from "@/lib/content-safety";
 import { useLibrary } from "@/lib/library-store";
 import { getCompositeKey, getMediaType, isSameMedia } from "@/lib/media-identity";
@@ -212,10 +221,14 @@ export function CimaApp({
   initialTab = "home",
   initialLibrarySection = "watchlist",
   initialDetail = null,
+  initialAccountTab = null,
+  initialPersonId = null,
 }: {
   initialTab?: CimaTab;
   initialLibrarySection?: CimaLibrarySection;
   initialDetail?: { id: number; mediaType: MediaType } | null;
+  initialAccountTab?: CimaAccountTab | null;
+  initialPersonId?: number | null;
 }) {
   const searchParams = useSearchParams();
   const library = useLibrary();
@@ -230,6 +243,18 @@ export function CimaApp({
   const [librarySection, setLibrarySection] = React.useState<CimaLibrarySection>(() =>
     resolveLibrarySectionParam(searchParams.get("tab"), initialLibrarySection)
   );
+  const [accountTab, setAccountTab] = React.useState<CimaAccountTab | null>(
+    initialAccountTab
+  );
+  const [selectedPerson, setSelectedPerson] = React.useState<{
+    id: number;
+    name?: string;
+    returnDetail?: { id: number; mediaType: MediaType; seed?: Partial<Movie> | null } | null;
+  } | null>(() =>
+    initialPersonId && Number.isInteger(initialPersonId) && initialPersonId > 0
+      ? { id: initialPersonId, returnDetail: null }
+      : null
+  );
   const [selectedDetail, setSelectedDetail] = React.useState<{
     id: number;
     mediaType: MediaType;
@@ -242,15 +267,32 @@ export function CimaApp({
 
   // Sync URL query params if navigating across /dashboard?open=... or /library?tab=...
   React.useEffect(() => {
-    const openTarget = parseOpenParam(searchParams.get("open"));
-    if (openTarget) {
-      setSelectedDetail({ ...openTarget, seed: null });
+    const rawOpen = (searchParams.get("open") || "").trim().toLowerCase();
+    const personMatch = rawOpen.match(/^person:(\d+)$/);
+    if (personMatch) {
+      const pid = Number(personMatch[1]);
+      if (Number.isInteger(pid) && pid > 0) {
+        setAccountTab(null);
+        setSelectedDetail(null);
+        setSelectedPerson({ id: pid, returnDetail: null });
+      }
+    } else {
+      const openTarget = parseOpenParam(searchParams.get("open"));
+      if (openTarget) {
+        setAccountTab(null);
+        setSelectedPerson(null);
+        setSelectedDetail({ ...openTarget, seed: null });
+      }
     }
     const tabParam = searchParams.get("tab");
     if (tabParam) {
       if (tabParam === "home") {
+        setAccountTab(null);
+        setSelectedPerson(null);
         setActiveTab("home");
       } else {
+        setAccountTab(null);
+        setSelectedPerson(null);
         setLibrarySection(resolveLibrarySectionParam(tabParam, initialLibrarySection));
         setActiveTab("library");
       }
@@ -280,10 +322,13 @@ export function CimaApp({
   // Library UI controls
   const [librarySearchOpen, setLibrarySearchOpen] = React.useState(false);
   const [librarySearch, setLibrarySearch] = React.useState("");
+  const [libraryCatalogResults, setLibraryCatalogResults] = React.useState<Movie[]>([]);
+  const [libraryCatalogLoading, setLibraryCatalogLoading] = React.useState(false);
   const [libraryViewMode, setLibraryViewMode] = React.useState<"grid" | "list">("grid");
   const [librarySort, setLibrarySort] = React.useState<"recent" | "rating" | "year" | "title">("recent");
   const [editingLogId, setEditingLogId] = React.useState<string | null>(null);
   const [diaryDateOverrides, setDiaryDateOverrides] = React.useState<Record<string, string>>({});
+  const homeSearchInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Toast
   const [toast, setToast] = React.useState<string | null>(null);
@@ -736,9 +781,56 @@ export function CimaApp({
     return list;
   }, [librarySection, watchlistMovies, watchedMovies, favoriteMovies, librarySearch, librarySort]);
 
+  // Debounced live catalogue search inside Library so the Library search icon
+  // finds both saved Library titles AND discoverable movies/series.
+  React.useEffect(() => {
+    const q = librarySearch.trim();
+    if (activeTab !== "library" || !librarySearchOpen || q.length < 2) {
+      setLibraryCatalogResults([]);
+      setLibraryCatalogLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLibraryCatalogLoading(true);
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await fetch("/api/tmdb", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "search", query: q, page: 1 }),
+          });
+          const data = await res.json().catch(() => null);
+          if (cancelled) return;
+          if (res.ok && Array.isArray(data?.results)) {
+            const normalized = data.results
+              .map((r: any) => normalizeApiMovie(r))
+              .filter((x: Movie | null): x is Movie => Boolean(x));
+            setLibraryCatalogResults((filterSafePublicMovies(normalized) as Movie[]).slice(0, 12));
+          } else {
+            setLibraryCatalogResults([]);
+          }
+        } catch {
+          if (!cancelled) setLibraryCatalogResults([]);
+        } finally {
+          if (!cancelled) setLibraryCatalogLoading(false);
+        }
+      })();
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeTab, librarySearchOpen, librarySearch]);
+
   const openDetail = (item: Partial<Movie>, mediaType?: MediaType) => {
     const id = Number(item.tmdb_id || item.id);
     if (!Number.isInteger(id) || id <= 0) return;
+    setAccountTab(null);
+    setSelectedPerson(null);
     setSelectedDetail({
       id,
       mediaType: mediaType || getMediaType(item),
@@ -746,6 +838,59 @@ export function CimaApp({
     });
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  };
+
+  const openPerson = (personId: number, name?: string) => {
+    if (!Number.isInteger(personId) || personId <= 0) return;
+    setAccountTab(null);
+    setSelectedPerson({ id: personId, name, returnDetail: selectedDetail });
+    setSelectedDetail(null);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  };
+
+  const goHomeAndFocusSearch = () => {
+    setSelectedDetail(null);
+    setSelectedPerson(null);
+    setAccountTab(null);
+    setActiveTab("home");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "auto" });
+      window.setTimeout(() => homeSearchInputRef.current?.focus(), 60);
+    }
+  };
+
+  const handleQuickWatchlist = async (e: React.MouseEvent, film: Movie) => {
+    e.stopPropagation();
+    const existing = (library.movies || []).find((m) => isSameMedia(m, film)) || null;
+    if (existing && isWatchedStatus(existing.status)) {
+      showToast("Already in Watched — Diary preserved");
+      return;
+    }
+    const tid = Number(film.tmdb_id || film.id);
+    const mt = getMediaType(film);
+    if (existing && isUnwatchedStatus(existing.status)) {
+      const res = await library.removeFromWatchlist(tid, mt);
+      if (res.ok) showToast(`Removed ${film.title} from Watchlist`);
+      else showToast(res.error || "Could not update Watchlist");
+      return;
+    }
+    const res = await library.addToWatchlist(film);
+    if (res.ok) showToast(`Saved ${film.title} to Watchlist`);
+    else showToast(res.error || "Could not save to Watchlist");
+  };
+
+  const handleQuickFavorite = async (e: React.MouseEvent, film: Movie) => {
+    e.stopPropagation();
+    const existing = (library.movies || []).find((m) => isSameMedia(m, film)) || null;
+    const wasFav = Boolean(existing?.is_favorite);
+    const res = await library.toggleFavorite(film);
+    if (res.ok) {
+      showToast(wasFav ? `Removed ${film.title} from Favorites` : `Favorited ${film.title}`);
+    } else {
+      showToast(res.error || "Could not update Favorites");
     }
   };
 
@@ -822,13 +967,15 @@ export function CimaApp({
       ? `@${user.handle.replace(/^@/, "")}`
       : "Local vault · Sign in to sync";
 
+  const isOverlayPage = Boolean(selectedDetail || selectedPerson || accountTab);
+
   return (
     <div className="min-h-[100dvh] w-full bg-[#08080A] cima-body antialiased text-[#F5F5F7] selection:bg-[#E0A958]/30 overflow-x-clip">
       <main
         className={
-          selectedDetail
+          isOverlayPage
             ? "min-h-[100dvh]"
-            : "min-h-[100dvh] pb-[calc(7.25rem+env(safe-area-inset-bottom))]"
+            : "min-h-[100dvh] pb-[calc(6rem+env(safe-area-inset-bottom))]"
         }
       >
         {selectedDetail ? (
@@ -837,7 +984,52 @@ export function CimaApp({
             mediaType={selectedDetail.mediaType}
             seedMovie={selectedDetail.seed}
             onBack={() => setSelectedDetail(null)}
+            onOpenPerson={openPerson}
+            onToast={showToast}
+          />
+        ) : selectedPerson ? (
+          <CimaPersonView
+            personId={selectedPerson.id}
+            initialName={selectedPerson.name}
+            onBack={() => {
+              const prev = selectedPerson.returnDetail || null;
+              setSelectedPerson(null);
+              if (prev) setSelectedDetail(prev);
+            }}
+            onGoHome={() => {
+              setSelectedPerson(null);
+              setSelectedDetail(null);
+              setAccountTab(null);
+              setActiveTab("home");
+            }}
+            onOpenSearch={goHomeAndFocusSearch}
+            onOpenProfile={() => {
+              setSelectedPerson(null);
+              setAccountTab("profile");
+            }}
             onOpenDetail={(m, t) => openDetail(m, t)}
+            onToast={showToast}
+          />
+        ) : accountTab ? (
+          <CimaAccountView
+            activeTab={accountTab}
+            onTabChange={setAccountTab}
+            onBack={() => setAccountTab(null)}
+            onGoHome={() => {
+              setAccountTab(null);
+              setActiveTab("home");
+            }}
+            onOpenSearch={goHomeAndFocusSearch}
+            onOpenLibrarySection={(section) => {
+              setAccountTab(null);
+              setLibrarySection(section);
+              setActiveTab("library");
+            }}
+            onOpenDetail={(m) => openDetail(m)}
+            autoSaveEnabled={autoSaveEnabled}
+            onToggleAutoSave={handleToggleAutoSave}
+            onSignIn={() => openAuthModal("signin")}
+            onSignOut={() => void signOut()}
             onToast={showToast}
           />
         ) : activeTab === "home" ? (
@@ -848,17 +1040,12 @@ export function CimaApp({
             {/* 1. TOP HEADER */}
             <header className="absolute top-0 inset-x-0 z-20 pt-[max(1.25rem,env(safe-area-inset-top))]">
               <div className="max-w-[1200px] mx-auto px-5 md:px-10 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 select-none">
-                  <span className="cima-display text-[22px] md:text-[24px] font-semibold tracking-[0.24em] text-[#F5F5F7] leading-none">
-                    CIMA
-                  </span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#E0A958] -mt-3" />
-                </div>
+                <CimaBrandLogo size="md" />
 
                 <button
                   type="button"
                   onClick={handleProfileTap}
-                  className={`relative w-10 h-10 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] transition-all duration-200 cursor-pointer ${
+                  className={`relative w-9 h-9 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] transition-all duration-200 cursor-pointer ${
                     profilePulse ? "scale-90" : "scale-100"
                   }`}
                   aria-label="Profile"
@@ -1014,34 +1201,35 @@ export function CimaApp({
               )}
             </section>
 
-            {/* 3. FLOATING SEARCH BAR (CENTERED ON DESKTOP) */}
-            <section className="max-w-[1200px] mx-auto px-5 md:px-10 mt-3 md:mt-5">
+            {/* 3. COMPACT FLOATING SEARCH BAR (CENTERED ON DESKTOP) */}
+            <section className="max-w-[1200px] mx-auto px-5 md:px-10 mt-3 md:mt-4">
               <div
-                className={`mx-auto h-[46px] md:h-[52px] rounded-full bg-[#16161C] flex items-center px-3.5 md:px-4 gap-2 transition-all duration-300 ease-out max-w-[680px] ${
+                className={`mx-auto h-[38px] md:h-[42px] rounded-full bg-[#16161C] flex items-center px-3 md:px-3.5 gap-2 transition-all duration-300 ease-out max-w-[460px] ${
                   searchFocused
-                    ? "w-full -translate-y-0.5 bg-[#1B1B21] shadow-[0_10px_28px_rgba(224,169,88,0.14)]"
-                    : "w-full md:w-[94%] shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+                    ? "w-full -translate-y-0.5 bg-[#1B1B21] shadow-[0_8px_22px_rgba(224,169,88,0.14)]"
+                    : "w-full md:w-[92%] shadow-[0_6px_18px_rgba(0,0,0,0.4)]"
                 }`}
               >
                 <Search
-                  className={`w-4 h-4 shrink-0 transition-colors duration-200 ${
+                  className={`w-3.5 h-3.5 shrink-0 transition-colors duration-200 ${
                     searchFocused ? "text-[#E0A958]" : "text-[#A1A1AA]"
                   }`}
                 />
                 <input
+                  ref={homeSearchInputRef}
                   type="text"
                   value={searchQuery}
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setSearchFocused(false)}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search or describe a story..."
-                  className="flex-1 bg-transparent text-[13.5px] md:text-[14.5px] text-[#F5F5F7] placeholder-[#6E6E78] focus:outline-none min-w-0"
+                  className="flex-1 bg-transparent text-[12.5px] md:text-[13px] text-[#F5F5F7] placeholder-[#6E6E78] focus:outline-none min-w-0"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="p-1 text-[#A1A1AA] hover:text-[#F5F5F7] cursor-pointer"
+                    className="p-0.5 text-[#A1A1AA] hover:text-[#F5F5F7] cursor-pointer"
                     aria-label="Clear search"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1050,20 +1238,20 @@ export function CimaApp({
                 <button
                   type="button"
                   onClick={openVoiceMode}
-                  className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-[#24242C] hover:bg-[#2C2C36] flex items-center justify-center text-[#E0A958] active:scale-95 transition-all shrink-0 cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-[#24242C] hover:bg-[#2C2C36] flex items-center justify-center text-[#E0A958] active:scale-95 transition-all shrink-0 cursor-pointer"
                   aria-label="Voice Search"
                 >
-                  <Mic className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                  <Mic className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setFilterOpen(true)}
-                  className="relative w-8 h-8 md:w-9 md:h-9 rounded-full bg-[#24242C] hover:bg-[#2C2C36] flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all shrink-0 cursor-pointer"
+                  className="relative w-7 h-7 rounded-full bg-[#24242C] hover:bg-[#2C2C36] flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all shrink-0 cursor-pointer"
                   aria-label="Filter"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
                   {activeFilterCount > 0 && (
-                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#E0A958]" />
+                    <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#E0A958]" />
                   )}
                 </button>
               </div>
@@ -1110,15 +1298,33 @@ export function CimaApp({
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                     {searchResults.map(({ item, reason }) => {
                       const badge = getCimaRatingDisplay(item);
+                      const existingMatch =
+                        (library.movies || []).find((m) => isSameMedia(m, item)) || null;
+                      const inWl = existingMatch ? isUnwatchedStatus(existingMatch.status) : false;
+                      const isFav = Boolean(existingMatch?.is_favorite);
                       return (
-                        <button
+                        <div
                           key={getCompositeKey(item)}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => openDetail(item)}
-                          className="p-3 rounded-2xl bg-[#121216] hover:bg-[#1B1B21] flex gap-3.5 text-left cursor-pointer active:scale-[0.99] transition-all min-w-0"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              openDetail(item);
+                            }
+                          }}
+                          className="group p-3 rounded-2xl bg-[#121216] hover:bg-[#1B1B21] flex gap-3.5 text-left cursor-pointer active:scale-[0.99] transition-all min-w-0 focus:outline-none"
                         >
-                          <div className="w-[72px] aspect-[2/3] rounded-xl overflow-hidden shrink-0 bg-[#08080A]">
+                          <div className="relative w-[76px] aspect-[2/3] rounded-xl overflow-hidden shrink-0 bg-[#08080A]">
                             <CimaArtwork item={item} variant="poster" />
+                            <CimaPosterQuickActions
+                              compact
+                              inWatchlist={inWl}
+                              isFavorite={isFav}
+                              onToggleWatchlist={(e) => void handleQuickWatchlist(e, item)}
+                              onToggleFavorite={(e) => void handleQuickFavorite(e, item)}
+                            />
                           </div>
                           <div className="flex-1 min-w-0 flex flex-col justify-center">
                             <div className="flex items-center justify-between gap-2">
@@ -1146,7 +1352,7 @@ export function CimaApp({
                               </p>
                             )}
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -1180,14 +1386,28 @@ export function CimaApp({
                       {watchedMovies.slice(0, 12).map((item) => {
                         const badge = getCimaRatingDisplay(item);
                         return (
-                          <button
+                          <div
                             key={getCompositeKey(item)}
-                            type="button"
+                            role="button"
+                            tabIndex={0}
                             onClick={() => openDetail(item)}
-                            className="w-[116px] sm:w-[132px] md:w-[152px] lg:w-[164px] shrink-0 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                openDetail(item);
+                              }
+                            }}
+                            className="group w-[116px] sm:w-[132px] md:w-[152px] lg:w-[164px] shrink-0 text-left active:scale-[0.98] transition-transform cursor-pointer focus:outline-none"
                           >
-                            <div className="aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
+                            <div className="relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
                               <CimaArtwork item={item} variant="poster" />
+                              <CimaPosterQuickActions
+                                compact
+                                inWatchlist={isUnwatchedStatus(item.status)}
+                                isFavorite={Boolean(item.is_favorite)}
+                                onToggleWatchlist={(e) => void handleQuickWatchlist(e, item)}
+                                onToggleFavorite={(e) => void handleQuickFavorite(e, item)}
+                              />
                             </div>
                             <p className="text-[13px] font-medium text-[#F5F5F7] truncate mt-2">
                               {item.title}
@@ -1197,7 +1417,7 @@ export function CimaApp({
                                 .filter(Boolean)
                                 .join(" · ")}
                             </p>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -1236,14 +1456,28 @@ export function CimaApp({
                       {watchlistMovies.slice(0, 12).map((item) => {
                         const badge = getCimaRatingDisplay(item);
                         return (
-                          <button
+                          <div
                             key={getCompositeKey(item)}
-                            type="button"
+                            role="button"
+                            tabIndex={0}
                             onClick={() => openDetail(item)}
-                            className="w-[116px] sm:w-[132px] md:w-[152px] lg:w-[164px] shrink-0 text-left active:scale-[0.98] transition-transform cursor-pointer"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                openDetail(item);
+                              }
+                            }}
+                            className="group w-[116px] sm:w-[132px] md:w-[152px] lg:w-[164px] shrink-0 text-left active:scale-[0.98] transition-transform cursor-pointer focus:outline-none"
                           >
-                            <div className="aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
+                            <div className="relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
                               <CimaArtwork item={item} variant="poster" />
+                              <CimaPosterQuickActions
+                                compact
+                                inWatchlist={isUnwatchedStatus(item.status)}
+                                isFavorite={Boolean(item.is_favorite)}
+                                onToggleWatchlist={(e) => void handleQuickWatchlist(e, item)}
+                                onToggleFavorite={(e) => void handleQuickFavorite(e, item)}
+                              />
                             </div>
                             <p className="text-[13px] font-medium text-[#F5F5F7] truncate mt-2">
                               {item.title}
@@ -1253,7 +1487,7 @@ export function CimaApp({
                                 .filter(Boolean)
                                 .join(" · ")}
                             </p>
-                          </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -1302,14 +1536,14 @@ export function CimaApp({
             </div>
 
             {librarySearchOpen && (
-              <div className="h-[44px] max-w-[460px] rounded-full bg-[#121216] flex items-center px-4 gap-2">
-                <Search className="w-4 h-4 text-[#A1A1AA]" />
+              <div className="h-[40px] max-w-[440px] rounded-full bg-[#121216] flex items-center px-3.5 gap-2">
+                <Search className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
                 <input
                   type="text"
                   value={librarySearch}
                   onChange={(e) => setLibrarySearch(e.target.value)}
-                  placeholder={`Search ${librarySection}...`}
-                  className="flex-1 bg-transparent text-[13.5px] text-[#F5F5F7] placeholder-[#6E6E78] focus:outline-none min-w-0"
+                  placeholder="Search Library or discover movies…"
+                  className="flex-1 bg-transparent text-[13px] text-[#F5F5F7] placeholder-[#6E6E78] focus:outline-none min-w-0"
                   autoFocus
                 />
                 {librarySearch && (
@@ -1319,7 +1553,7 @@ export function CimaApp({
                     className="text-[#A1A1AA] hover:text-[#F5F5F7] cursor-pointer"
                     aria-label="Clear library search"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -1501,14 +1735,28 @@ export function CimaApp({
                 {visibleLibraryItems.map((item) => {
                   const badge = getCimaRatingDisplay(item);
                   return (
-                    <button
+                    <div
                       key={getCompositeKey(item)}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => openDetail(item)}
-                      className="text-left active:scale-[0.98] transition-transform cursor-pointer min-w-0"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openDetail(item);
+                        }
+                      }}
+                      className="group text-left active:scale-[0.98] transition-transform cursor-pointer min-w-0 focus:outline-none"
                     >
-                      <div className="aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
+                      <div className="relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
                         <CimaArtwork item={item} variant="poster" />
+                        <CimaPosterQuickActions
+                          compact
+                          inWatchlist={isUnwatchedStatus(item.status)}
+                          isFavorite={Boolean(item.is_favorite)}
+                          onToggleWatchlist={(e) => void handleQuickWatchlist(e, item)}
+                          onToggleFavorite={(e) => void handleQuickFavorite(e, item)}
+                        />
                       </div>
                       <p className="text-[12.5px] md:text-[13px] font-medium text-[#F5F5F7] truncate mt-1.5">
                         {item.title}
@@ -1518,7 +1766,7 @@ export function CimaApp({
                           {badge.source} {badge.value}
                         </p>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -1550,41 +1798,162 @@ export function CimaApp({
                             .join(" · ")}
                         </p>
                       </div>
-                      {badge && (
-                        <span className="text-[11.5px] font-medium text-[#E0A958] tabular-nums shrink-0">
-                          {badge.source} {badge.value}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {badge && (
+                          <span className="text-[11.5px] font-medium text-[#E0A958] tabular-nums mr-1">
+                            {badge.source} {badge.value}
+                          </span>
+                        )}
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label={
+                            isUnwatchedStatus(item.status)
+                              ? "Remove from Watchlist"
+                              : "Add to Watchlist"
+                          }
+                          onClick={(e) => void handleQuickWatchlist(e, item)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              void handleQuickWatchlist(e as unknown as React.MouseEvent, item);
+                            }
+                          }}
+                          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                            isUnwatchedStatus(item.status)
+                              ? "bg-[#E0A958] text-[#08080A]"
+                              : "bg-[#1B1B21] text-[#A1A1AA] hover:text-[#F5F5F7]"
+                          }`}
+                        >
+                          <Bookmark
+                            className={`w-3.5 h-3.5 ${
+                              isUnwatchedStatus(item.status) ? "fill-[#08080A]" : ""
+                            }`}
+                          />
                         </span>
-                      )}
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label={
+                            item.is_favorite ? "Remove from Favorites" : "Add to Favorites"
+                          }
+                          onClick={(e) => void handleQuickFavorite(e, item)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              void handleQuickFavorite(e as unknown as React.MouseEvent, item);
+                            }
+                          }}
+                          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+                            item.is_favorite
+                              ? "bg-[#E0A958] text-[#08080A]"
+                              : "bg-[#1B1B21] text-[#A1A1AA] hover:text-[#F5F5F7]"
+                          }`}
+                        >
+                          <Heart
+                            className={`w-3.5 h-3.5 ${
+                              item.is_favorite ? "fill-[#08080A]" : ""
+                            }`}
+                          />
+                        </span>
+                      </div>
                     </button>
                   );
                 })}
               </div>
+            )}
+
+            {/* Live catalogue search results directly inside Library */}
+            {librarySearchOpen && librarySearch.trim().length >= 2 && (
+              <section className="pt-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="cima-display text-[16px] md:text-[18px] font-semibold text-[#F5F5F7]">
+                    From Catalogue
+                  </h2>
+                  {libraryCatalogLoading && (
+                    <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#A1A1AA]">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E0A958]" />
+                      Searching…
+                    </span>
+                  )}
+                </div>
+
+                {!libraryCatalogLoading && libraryCatalogResults.length === 0 ? (
+                  <p className="text-[12.5px] text-[#A1A1AA]">
+                    No additional catalogue matches for “{librarySearch.trim()}”.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3 md:gap-4">
+                    {libraryCatalogResults.map((item) => {
+                      const badge = getCimaRatingDisplay(item);
+                      const existingMatch =
+                        (library.movies || []).find((m) => isSameMedia(m, item)) || null;
+                      const inWl = existingMatch ? isUnwatchedStatus(existingMatch.status) : false;
+                      const isFav = Boolean(existingMatch?.is_favorite);
+                      return (
+                        <div
+                          key={`cat:${getCompositeKey(item)}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => openDetail(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              openDetail(item);
+                            }
+                          }}
+                          className="group text-left active:scale-[0.98] transition-transform cursor-pointer min-w-0 focus:outline-none"
+                        >
+                          <div className="relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
+                            <CimaArtwork item={item} variant="poster" />
+                            <CimaPosterQuickActions
+                              compact
+                              inWatchlist={inWl}
+                              isFavorite={isFav}
+                              onToggleWatchlist={(e) => void handleQuickWatchlist(e, item)}
+                              onToggleFavorite={(e) => void handleQuickFavorite(e, item)}
+                            />
+                          </div>
+                          <p className="text-[12px] md:text-[13px] font-medium text-[#F5F5F7] truncate mt-1.5">
+                            {item.title}
+                          </p>
+                          <p className="text-[10.5px] md:text-[11px] text-[#A1A1AA] truncate tabular-nums">
+                            {[getCimaYear(item), badge ? `${badge.source} ${badge.value}` : null]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             )}
           </div>
         )}
       </main>
 
       {/* Bottom fade scrim so scrolling content clears the floating dock cleanly */}
-      {!selectedDetail && (
+      {!isOverlayPage && (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed bottom-0 inset-x-0 h-24 bg-gradient-to-t from-[#08080A] via-[#08080A]/80 to-transparent z-20"
+          className="pointer-events-none fixed bottom-0 inset-x-0 h-20 bg-gradient-to-t from-[#08080A] via-[#08080A]/80 to-transparent z-20"
         />
       )}
 
       {/* ==================================================================
-          FLOATING BORDERLESS BOTTOM DOCK (HOME & LIBRARY)
+          COMPACT FLOATING BORDERLESS BOTTOM DOCK (HOME & LIBRARY)
          ================================================================== */}
-      {!selectedDetail && (
+      {!isOverlayPage && (
         <nav
           aria-label="Primary Navigation"
-          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30"
+          className="fixed bottom-[calc(0.85rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30"
         >
-          <div className="flex items-center gap-1.5 p-1.5 rounded-full bg-[#141419]/95 backdrop-blur-md shadow-[0_14px_36px_rgba(0,0,0,0.72)]">
+          <div className="flex items-center gap-1 p-1 rounded-full bg-[#141419]/95 backdrop-blur-md shadow-[0_12px_28px_rgba(0,0,0,0.7)]">
             <button
               type="button"
               onClick={() => setActiveTab("home")}
-              className={`px-6 py-2.5 rounded-full flex items-center gap-2 text-[12.5px] font-medium transition-all duration-200 cursor-pointer ${
+              className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 text-[11.5px] font-medium transition-all duration-200 cursor-pointer ${
                 activeTab === "home"
                   ? "bg-[#F5F5F7] text-[#08080A]"
                   : "text-[#A1A1AA] hover:text-[#F5F5F7]"
@@ -1596,7 +1965,7 @@ export function CimaApp({
             <button
               type="button"
               onClick={() => setActiveTab("library")}
-              className={`px-6 py-2.5 rounded-full flex items-center gap-2 text-[12.5px] font-medium transition-all duration-200 cursor-pointer ${
+              className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 text-[11.5px] font-medium transition-all duration-200 cursor-pointer ${
                 activeTab === "library"
                   ? "bg-[#F5F5F7] text-[#08080A]"
                   : "text-[#A1A1AA] hover:text-[#F5F5F7]"
@@ -1646,6 +2015,14 @@ export function CimaApp({
         }}
         autoSaveEnabled={autoSaveEnabled}
         onToggleAutoSave={handleToggleAutoSave}
+        onOpenAccount={(tab) => {
+          setSelectedDetail(null);
+          setSelectedPerson(null);
+          setAccountTab(tab);
+          if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }
+        }}
         onSignIn={() => {
           setProfileOpen(false);
           openAuthModal("signin");

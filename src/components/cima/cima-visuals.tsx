@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Bookmark, Heart } from "lucide-react";
 import { getTmdbImageUrl } from "@/lib/image-util";
 import type { Movie } from "@/types";
 
@@ -121,14 +122,64 @@ export function getCimaRatingDisplay(item: Partial<Movie> | null | undefined): C
   return null;
 }
 
+/**
+ * Minimal bespoke CIMA brand mark + wordmark (strictly no trailing dot).
+ */
+export function CimaBrandLogo({ size = "md" }: { size?: "sm" | "md" }) {
+  const iconSize = size === "sm" ? 18 : 21;
+  const textClass =
+    size === "sm"
+      ? "text-[15px] tracking-[0.22em]"
+      : "text-[17px] md:text-[18px] tracking-[0.24em]";
+  return (
+    <span className="inline-flex items-center gap-2 select-none">
+      <svg
+        width={iconSize}
+        height={iconSize}
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <rect
+          x="2.2"
+          y="2.2"
+          width="19.6"
+          height="19.6"
+          rx="5.4"
+          stroke="#E0A958"
+          strokeWidth="1.9"
+        />
+        <path
+          d="M15.6 8.8A4.8 4.8 0 1 0 15.6 15.2"
+          stroke="#F5F5F7"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <path
+          d="M11.6 12H16.2"
+          stroke="#E0A958"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span
+        className={`cima-display font-semibold text-[#F5F5F7] leading-none ${textClass}`}
+      >
+        CIMA
+      </span>
+    </span>
+  );
+}
+
 export function HomeNavIcon({ active }: { active: boolean }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M4 10.5L12 4L20 10.5V19C20 19.8284 19.3284 20.5 18.5 20.5H5.5C4.67157 20.5 4 19.8284 4 19V10.5Z"
         fill={active ? "currentColor" : "none"}
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.9"
         strokeLinejoin="round"
       />
       {active && <rect x="10" y="13.5" width="4" height="7" rx="1" fill="#08080A" />}
@@ -138,26 +189,85 @@ export function HomeNavIcon({ active }: { active: boolean }) {
 
 export function LibraryNavIcon({ active }: { active: boolean }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="6.5" height="7" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" />
-      <rect x="13.5" y="4" width="6.5" height="7" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" />
-      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" />
-      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" />
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="4" y="4" width="6.5" height="7" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" />
+      <rect x="13.5" y="4" width="6.5" height="7" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" />
     </svg>
   );
 }
 
 export function ProfileNavIcon() {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="8.5" r="3.5" stroke="currentColor" strokeWidth="2" />
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="8.5" r="3.5" stroke="currentColor" strokeWidth="1.9" />
       <path
         d="M5.5 19.5C6.8 16.4 9.2 15 12 15C14.8 15 17.2 16.4 18.5 19.5"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.9"
         strokeLinecap="round"
       />
     </svg>
+  );
+}
+
+/**
+ * Instant Watchlist + Favorite quick-action icons shown inside movie/TV posters
+ * on hover (desktop) and cleanly accessible whenever already saved/favorited or tapped.
+ */
+export function CimaPosterQuickActions({
+  inWatchlist,
+  isFavorite,
+  onToggleWatchlist,
+  onToggleFavorite,
+  compact = false,
+}: {
+  inWatchlist: boolean;
+  isFavorite: boolean;
+  onToggleWatchlist: (e: React.MouseEvent) => void;
+  onToggleFavorite: (e: React.MouseEvent) => void;
+  compact?: boolean;
+}) {
+  const btnSize = compact ? "w-6 h-6" : "w-7 h-7";
+  const iconSize = compact ? "w-3 h-3" : "w-3.5 h-3.5";
+  const activeAny = inWatchlist || isFavorite;
+
+  return (
+    <div
+      className={`absolute top-1.5 right-1.5 z-10 flex flex-col gap-1 transition-opacity duration-200 ${
+        activeAny
+          ? "opacity-100"
+          : "opacity-85 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onToggleWatchlist}
+        aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
+        title={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
+        className={`${btnSize} rounded-full backdrop-blur-md flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+          inWatchlist
+            ? "bg-[#E0A958] text-[#08080A]"
+            : "bg-[#08080A]/72 hover:bg-[#08080A]/92 text-[#F5F5F7]"
+        }`}
+      >
+        <Bookmark className={`${iconSize} ${inWatchlist ? "fill-[#08080A]" : ""}`} />
+      </button>
+      <button
+        type="button"
+        onClick={onToggleFavorite}
+        aria-label={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+        title={isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+        className={`${btnSize} rounded-full backdrop-blur-md flex items-center justify-center transition-all active:scale-90 cursor-pointer ${
+          isFavorite
+            ? "bg-[#E0A958] text-[#08080A]"
+            : "bg-[#08080A]/72 hover:bg-[#08080A]/92 text-[#F5F5F7]"
+        }`}
+      >
+        <Heart className={`${iconSize} ${isFavorite ? "fill-[#08080A]" : ""}`} />
+      </button>
+    </div>
   );
 }
 

@@ -7,17 +7,16 @@ import {
   ChevronLeft,
   Heart,
   Loader2,
+  Pause,
   Play,
   Tv,
   Volume2,
   VolumeX,
-  X,
 } from "lucide-react";
 import {
   CimaArtwork,
   getCimaLanguageLabel,
   getCimaMoodTags,
-  getCimaRatingDisplay,
   getCimaRuntimeLabel,
   getCimaYear,
 } from "@/components/cima/cima-visuals";
@@ -25,9 +24,8 @@ import {
   loadTvProgressMap,
   saveTvProgressMap,
 } from "@/components/library/living-archive-shared";
-import { filterSafePublicMovies } from "@/lib/content-safety";
 import { getTmdbImageUrl } from "@/lib/image-util";
-import { getCompositeKey, getMediaType, isSameMedia } from "@/lib/media-identity";
+import { getCompositeKey, isSameMedia } from "@/lib/media-identity";
 import { isUnwatchedStatus, isWatchedStatus } from "@/lib/status-utils";
 import { useLibrary } from "@/lib/library-store";
 import { useUser } from "@/lib/user-context";
@@ -121,6 +119,7 @@ function extractCrewInfo(detail: any, isTv: boolean): CrewInfo {
 interface ProviderChip {
   platform: string;
   type: "Streaming" | "Rent / Buy";
+  logoUrl: string | null;
 }
 
 function extractProviders(detail: any, preferredRegion: string): ProviderChip[] {
@@ -137,7 +136,11 @@ function extractProviders(detail: any, preferredRegion: string): ProviderChip[] 
       const name = String(p?.provider_name || "").trim();
       if (name && !seen.has(name.toLowerCase())) {
         seen.add(name.toLowerCase());
-        out.push({ platform: name, type: "Streaming" });
+        out.push({
+          platform: name,
+          type: "Streaming",
+          logoUrl: p?.logo_path ? getTmdbImageUrl(String(p.logo_path), "w92") : null,
+        });
       }
     }
   }
@@ -149,77 +152,42 @@ function extractProviders(detail: any, preferredRegion: string): ProviderChip[] 
     const name = String(p?.provider_name || "").trim();
     if (name && !seen.has(name.toLowerCase())) {
       seen.add(name.toLowerCase());
-      out.push({ platform: name, type: "Rent / Buy" });
+      out.push({
+        platform: name,
+        type: "Rent / Buy",
+        logoUrl: p?.logo_path ? getTmdbImageUrl(String(p.logo_path), "w92") : null,
+      });
     }
   }
-  return out.slice(0, 8);
+  return out.slice(0, 10);
 }
 
-function isSelfOrMakingOfCredit(c: any): boolean {
-  const title = String(c?.title || c?.name || "");
-  const char = String(c?.character || c?.role || "");
-  const genres: number[] = Array.isArray(c?.genre_ids) ? c.genre_ids : [];
-  if (genres.includes(99) && /\b(self|himself|herself|narrator)\b/i.test(char)) return true;
-  if (/\b(making of|behind the scenes|featurette|inside .*'s|special look)\b/i.test(title)) {
-    return true;
-  }
-  if (/^\s*self(\s*[-–—]|$)/i.test(char)) return true;
-  return false;
-}
-
-function normalizeRelatedCredits(
-  data: any,
-  excludeId: number,
-  excludeType: MediaType,
-  treatAsActor: boolean
-): Movie[] {
-  const source: string = String(data?.creditsMeta?.source || "");
-  const isPartialProxy = source === "base44_proxy_partial";
-
-  const pools: any[] = [
-    ...(Array.isArray(data?.signatureWorks) ? data.signatureWorks : []),
-    ...(Array.isArray(data?.crewCredits) ? data.crewCredits : []),
-    ...(Array.isArray(data?.known_for) ? data.known_for : []),
-  ];
-  if (treatAsActor || !isPartialProxy) {
-    const actorCredits = Array.isArray(data?.castCredits)
-      ? data.castCredits.filter((c: any) => !isSelfOrMakingOfCredit(c))
-      : [];
-    pools.push(...actorCredits);
-  }
-
-  const seen = new Set<string>();
-  const normalized: Movie[] = [];
-  for (const c of pools) {
-    const cid = Number(c?.tmdb_id || c?.id);
-    if (!Number.isInteger(cid) || cid <= 0) continue;
-    const ct: MediaType = c?.media_type === "tv" ? "tv" : "movie";
-    if (cid === excludeId && ct === excludeType) continue;
-    const ck = `${ct}:${cid}`;
-    if (seen.has(ck)) continue;
-    if (!c?.title && !c?.name) continue;
-    if (isSelfOrMakingOfCredit(c)) continue;
-    seen.add(ck);
-    normalized.push({
-      id: cid,
-      tmdb_id: cid,
-      media_type: ct,
-      title: String(c.title || c.name),
-      overview: String(c.overview || ""),
-      poster_path: c.poster_path || undefined,
-      backdrop_path: c.backdrop_path || undefined,
-      release_date: String(c.release_date || c.first_air_date || ""),
-      original_language: c.original_language || undefined,
-      vote_average: Number(c.vote_average) || 0,
-      vote_count: Number(c.vote_count) || 0,
-      genre_ids: Array.isArray(c.genre_ids) ? c.genre_ids : [],
-      status: "want",
-    });
-  }
-
-  return (filterSafePublicMovies(normalized) as Movie[])
-    .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
-    .slice(0, 12);
+function ProviderChipCard({ provider }: { provider: ProviderChip }) {
+  const [failed, setFailed] = React.useState(false);
+  return (
+    <div className="px-3 py-2 rounded-2xl bg-[#121216] flex items-center gap-2.5">
+      {provider.logoUrl && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={provider.logoUrl}
+          alt={provider.platform}
+          onError={() => setFailed(true)}
+          loading="lazy"
+          className="w-6 h-6 rounded-md object-cover bg-[#1B1B21] shrink-0"
+        />
+      ) : (
+        <span className="w-6 h-6 rounded-md bg-[#1B1B21] flex items-center justify-center shrink-0">
+          <Tv className="w-3.5 h-3.5 text-[#E0A958]" />
+        </span>
+      )}
+      <div className="flex items-baseline gap-1.5 min-w-0">
+        <span className="text-[12.5px] font-medium text-[#F5F5F7] truncate">
+          {provider.platform}
+        </span>
+        <span className="text-[10.5px] text-[#A1A1AA] shrink-0">{provider.type}</span>
+      </div>
+    </div>
+  );
 }
 
 interface NormalizedSeasonEpisode {
@@ -298,14 +266,14 @@ export function CimaDetailView({
   mediaType,
   seedMovie,
   onBack,
-  onOpenDetail,
+  onOpenPerson,
   onToast,
 }: {
   tmdbId: number;
   mediaType: MediaType;
   seedMovie?: Partial<Movie> | null;
   onBack: () => void;
-  onOpenDetail: (movie: Partial<Movie>, type: MediaType) => void;
+  onOpenPerson: (personId: number, name?: string) => void;
   onToast: (msg: string) => void;
 }) {
   const library = useLibrary();
@@ -316,16 +284,15 @@ export function CimaDetailView({
   const [detail, setDetail] = React.useState<any | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [trailerModalId, setTrailerModalId] = React.useState<string | null>(null);
 
-  // Automatic muted inline hero trailer playback state
+  // Automatic muted inline hero trailer playback state (inline only — never opens a full modal)
   const heroSectionRef = React.useRef<HTMLDivElement | null>(null);
   const heroIframeRef = React.useRef<HTMLIFrameElement | null>(null);
-  const trailerReadyTimerRef = React.useRef<number | null>(null);
   const [reducedMotion, setReducedMotion] = React.useState(false);
   const [heroInView, setHeroInView] = React.useState(true);
   const [trailerReady, setTrailerReady] = React.useState(false);
   const [isHeroMuted, setIsHeroMuted] = React.useState(true);
+  const [isHeroPaused, setIsHeroPaused] = React.useState(false);
   const [ytOrigin, setYtOrigin] = React.useState("");
 
   React.useEffect(() => {
@@ -359,31 +326,15 @@ export function CimaDetailView({
   const [seasonError, setSeasonError] = React.useState<string | null>(null);
   const [episodeChecksMap, setEpisodeChecksMap] = React.useState<Record<string, string[]>>({});
 
-  // More from Director & Cast
-  const [relatedWorks, setRelatedWorks] = React.useState<Movie[]>([]);
-  const [relatedHeading, setRelatedHeading] = React.useState<string>("More from the Director & Cast");
-
   React.useEffect(() => {
     setEpisodeChecksMap(loadEpisodeChecksMap());
   }, []);
-
-  // Close trailer modal with Escape key
-  React.useEffect(() => {
-    if (!trailerModalId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTrailerModalId(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [trailerModalId]);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
     setDetail(null);
-    setRelatedWorks([]);
-    setRelatedHeading("More from the Director & Cast");
     setSeasonEpisodes([]);
     setSeasonError(null);
 
@@ -476,66 +427,6 @@ export function CimaDetailView({
   }, [isTv, detail, tmdbId, activeSeason]);
 
   const crewInfo = React.useMemo(() => extractCrewInfo(detail, isTv), [detail, isTv]);
-
-  // Fetch verified filmography: prefer Director/Creator when full credits exist,
-  // and cleanly fall back to lead cast member when proxy drops director crew credits
-  // (preventing "Self"/making-of documentary clips from polluting the rail).
-  React.useEffect(() => {
-    if (!detail) return;
-    let cancelled = false;
-    const firstCast = Array.isArray(detail?.cast) ? detail.cast[0] : null;
-    const firstCastId = firstCast?.id ? Number(firstCast.id) : null;
-    const firstCastName = firstCast?.name ? String(firstCast.name) : "";
-
-    const fetchPerson = async (personId: number) => {
-      const res = await fetch("/api/tmdb", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "person",
-          id: personId,
-          includeCombined: isTv,
-        }),
-      });
-      if (!res.ok) return null;
-      return res.json().catch(() => null);
-    };
-
-    void (async () => {
-      try {
-        if (crewInfo.directorId) {
-          const dData = await fetchPerson(crewInfo.directorId);
-          if (cancelled) return;
-          if (dData) {
-            const items = normalizeRelatedCredits(dData, tmdbId, mediaType, false);
-            if (items.length > 0) {
-              setRelatedWorks(items);
-              setRelatedHeading(`More from ${crewInfo.director}`);
-              return;
-            }
-          }
-        }
-
-        if (firstCastId) {
-          const cData = await fetchPerson(firstCastId);
-          if (cancelled) return;
-          if (cData) {
-            const items = normalizeRelatedCredits(cData, tmdbId, mediaType, true);
-            if (items.length > 0) {
-              setRelatedWorks(items);
-              setRelatedHeading(firstCastName ? `More with ${firstCastName}` : "More from the Cast");
-            }
-          }
-        }
-      } catch {
-        // Hide gracefully when unavailable
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [detail, crewInfo.directorId, crewInfo.director, isTv, tmdbId, mediaType]);
 
   const existing = React.useMemo(
     () => (library.movies || []).find((m) => isSameMedia(m, { id: tmdbId, tmdb_id: tmdbId, media_type: mediaType })) || null,
@@ -689,39 +580,6 @@ export function CimaDetailView({
     }
   };
 
-  const similarList = React.useMemo(() => {
-    const recs: any[] = Array.isArray(detail?.recommendations) ? detail.recommendations : [];
-    const sims: any[] = Array.isArray(detail?.similar) ? detail.similar : [];
-    const seen = new Set<string>();
-    const out: Movie[] = [];
-    for (const s of [...recs, ...sims]) {
-      const sid = Number(s?.tmdb_id || s?.id);
-      if (!Number.isInteger(sid) || sid <= 0) continue;
-      const st: MediaType = s?.media_type === "tv" || (isTv && !s?.media_type) ? "tv" : "movie";
-      if (sid === tmdbId && st === mediaType) continue;
-      const key = `${st}:${sid}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (!s?.title && !s?.name) continue;
-      out.push({
-        id: sid,
-        tmdb_id: sid,
-        media_type: st,
-        title: String(s.title || s.name),
-        overview: String(s.overview || ""),
-        poster_path: s.poster_path || undefined,
-        backdrop_path: s.backdrop_path || undefined,
-        release_date: String(s.release_date || s.first_air_date || ""),
-        original_language: s.original_language || undefined,
-        vote_average: Number(s.vote_average) || 0,
-        vote_count: Number(s.vote_count) || 0,
-        genre_ids: Array.isArray(s.genre_ids) ? s.genre_ids : [],
-        status: "want",
-      });
-    }
-    return (filterSafePublicMovies(out) as Movie[]).slice(0, 12);
-  }, [detail?.recommendations, detail?.similar, isTv, tmdbId, mediaType]);
-
   const castList = React.useMemo(
     () => (Array.isArray(detail?.cast) ? detail.cast.slice(0, 14) : []),
     [detail?.cast]
@@ -773,32 +631,25 @@ export function CimaDetailView({
     return () => window.removeEventListener("message", onMessage);
   }, [shouldAutoplayHeroTrailer, tmdbId, trailerKey]);
 
-  // Reset trailer playback fade/mute cleanly whenever navigating to another title
+  // Reset trailer playback fade/mute/pause cleanly whenever navigating to another title
   React.useEffect(() => {
     setTrailerReady(false);
     setIsHeroMuted(true);
-    if (trailerReadyTimerRef.current) {
-      window.clearTimeout(trailerReadyTimerRef.current);
-      trailerReadyTimerRef.current = null;
-    }
+    setIsHeroPaused(false);
     return () => {
       sendYouTubeCommand(heroIframeRef.current, "stopVideo");
-      if (trailerReadyTimerRef.current) {
-        window.clearTimeout(trailerReadyTimerRef.current);
-        trailerReadyTimerRef.current = null;
-      }
     };
   }, [tmdbId, trailerKey]);
 
-  // Pause hero trailer when scrolled out of view or when full trailer modal opens; resume when visible
+  // Pause inline hero trailer when scrolled out of view or paused manually; resume when visible
   React.useEffect(() => {
     if (!shouldAutoplayHeroTrailer || !trailerReady) return;
-    if (!heroInView || trailerModalId) {
+    if (!heroInView || isHeroPaused) {
       sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
     } else {
       sendYouTubeCommand(heroIframeRef.current, "playVideo");
     }
-  }, [heroInView, trailerModalId, shouldAutoplayHeroTrailer, trailerReady]);
+  }, [heroInView, isHeroPaused, shouldAutoplayHeroTrailer, trailerReady]);
 
   const handleToggleHeroMute = () => {
     const nextMuted = !isHeroMuted;
@@ -808,6 +659,18 @@ export function CimaDetailView({
     } else {
       sendYouTubeCommand(heroIframeRef.current, "unMute");
       sendYouTubeCommand(heroIframeRef.current, "setVolume", [100]);
+      if (!isHeroPaused) {
+        sendYouTubeCommand(heroIframeRef.current, "playVideo");
+      }
+    }
+  };
+
+  const handleToggleHeroPlayPause = () => {
+    const nextPaused = !isHeroPaused;
+    setIsHeroPaused(nextPaused);
+    if (nextPaused) {
+      sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
+    } else {
       sendYouTubeCommand(heroIframeRef.current, "playVideo");
     }
   };
@@ -888,7 +751,7 @@ export function CimaDetailView({
                 sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onStateChange"]);
                 sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onError"]);
                 sendYouTubeCommand(heroIframeRef.current, "mute");
-                if (heroInView && !trailerModalId) {
+                if (heroInView && !isHeroPaused) {
                   sendYouTubeCommand(heroIframeRef.current, "playVideo");
                 } else {
                   sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
@@ -920,32 +783,36 @@ export function CimaDetailView({
           </div>
 
           {trailerKey ? (
-            <div className="pointer-events-auto absolute bottom-5 right-4 md:right-8 z-20 flex items-center gap-2">
-              {shouldAutoplayHeroTrailer && trailerReady && (
+            shouldAutoplayHeroTrailer && trailerReady ? (
+              <div className="pointer-events-auto absolute bottom-5 right-4 md:right-8 z-20 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleHeroPlayPause}
+                  aria-label={isHeroPaused ? "Play trailer preview" : "Pause trailer preview"}
+                  className="w-8 h-8 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
+                >
+                  {isHeroPaused ? (
+                    <Play className="w-3.5 h-3.5 fill-[#E0A958] text-[#E0A958] ml-0.5" />
+                  ) : (
+                    <Pause className="w-3.5 h-3.5 text-[#F5F5F7]" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={handleToggleHeroMute}
                   aria-label={isHeroMuted ? "Unmute trailer" : "Mute trailer"}
-                  className="w-9 h-9 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md flex items-center justify-center text-[#F5F5F7] active:scale-95 transition-all cursor-pointer"
                 >
                   {isHeroMuted ? (
-                    <VolumeX className="w-4 h-4 text-[#A1A1AA]" />
+                    <VolumeX className="w-3.5 h-3.5 text-[#A1A1AA]" />
                   ) : (
-                    <Volume2 className="w-4 h-4 text-[#E0A958]" />
+                    <Volume2 className="w-3.5 h-3.5 text-[#E0A958]" />
                   )}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setTrailerModalId(trailerKey)}
-                className="px-4 py-2 rounded-full bg-[#1B1B21]/90 hover:bg-[#24242C] backdrop-blur-md text-[12px] font-medium text-[#F5F5F7] flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-[#E0A958] text-[#E0A958]" />
-                <span>Play Trailer</span>
-              </button>
-            </div>
+              </div>
+            ) : null
           ) : !loading ? (
-            <div className="absolute bottom-5 right-4 md:right-8 z-20 px-3.5 py-1.5 rounded-full bg-[#1B1B21]/70 backdrop-blur-md text-[11.5px] font-medium text-[#A1A1AA]">
+            <div className="absolute bottom-5 right-4 md:right-8 z-20 px-3 py-1 rounded-full bg-[#1B1B21]/70 backdrop-blur-md text-[11px] font-medium text-[#A1A1AA]">
               No Trailer Listed
             </div>
           ) : null}
@@ -1093,16 +960,7 @@ export function CimaDetailView({
           <div className="flex flex-wrap gap-2">
             {providers.length > 0 ? (
               providers.map((o) => (
-                <div
-                  key={`${o.platform}-${o.type}`}
-                  className="px-3.5 py-2 rounded-2xl bg-[#121216] flex items-center gap-2"
-                >
-                  <Tv className="w-3.5 h-3.5 text-[#E0A958]" />
-                  <span className="text-[13px] font-medium text-[#F5F5F7]">
-                    {o.platform}
-                  </span>
-                  <span className="text-[11px] text-[#A1A1AA]">· {o.type}</span>
-                </div>
+                <ProviderChipCard key={`${o.platform}-${o.type}`} provider={o} />
               ))
             ) : (
               <span className="px-3.5 py-2 rounded-2xl bg-[#121216] text-[12.5px] text-[#A1A1AA]">
@@ -1207,9 +1065,19 @@ export function CimaDetailView({
               <span className="text-[11px] text-[#6E6E78] block">
                 {isTv ? "Creator" : "Director"}
               </span>
-              <span className="text-[#F5F5F7] font-medium truncate block">
-                {crewInfo.director}
-              </span>
+              {crewInfo.directorId && crewInfo.director !== "—" ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenPerson(crewInfo.directorId!, crewInfo.director)}
+                  className="text-[#F5F5F7] hover:text-[#E0A958] font-medium truncate block text-left w-full cursor-pointer transition-colors"
+                >
+                  {crewInfo.director}
+                </button>
+              ) : (
+                <span className="text-[#F5F5F7] font-medium truncate block">
+                  {crewInfo.director}
+                </span>
+              )}
             </div>
             <div className="min-w-0">
               <span className="text-[11px] text-[#6E6E78] block">Writer</span>
@@ -1230,9 +1098,26 @@ export function CimaDetailView({
               {castList.map((c: any) => {
                 const name = String(c?.name || "Unknown");
                 const role = String(c?.character || c?.role || "");
+                const cid = Number(c?.id) || 0;
+                if (cid > 0) {
+                  return (
+                    <button
+                      key={`${cid}-${role}`}
+                      type="button"
+                      onClick={() => onOpenPerson(cid, name)}
+                      className="w-[120px] md:w-[138px] shrink-0 p-3 rounded-2xl bg-[#121216] hover:bg-[#1B1B21] flex flex-col gap-2 text-left transition-colors active:scale-[0.98] cursor-pointer"
+                    >
+                      <CastAvatar name={name} profilePath={c?.profile_path} />
+                      <div className="min-w-0 w-full">
+                        <p className="text-[13px] font-medium text-[#F5F5F7] truncate">{name}</p>
+                        <p className="text-[11.5px] text-[#A1A1AA] truncate">{role || "Cast"}</p>
+                      </div>
+                    </button>
+                  );
+                }
                 return (
                   <div
-                    key={`${c?.id || name}-${role}`}
+                    key={`${name}-${role}`}
                     className="w-[120px] md:w-[138px] shrink-0 p-3 rounded-2xl bg-[#121216] flex flex-col gap-2"
                   >
                     <CastAvatar name={name} profilePath={c?.profile_path} />
@@ -1246,106 +1131,7 @@ export function CimaDetailView({
             </div>
           )}
         </section>
-
-        {/* 7. SIMILAR STORIES */}
-        {similarList.length > 0 && (
-          <section className="mt-7 md:mt-9">
-            <h2 className="cima-display text-[17px] md:text-[19px] font-semibold text-[#F5F5F7] mb-3">
-              Similar Stories
-            </h2>
-            <div className="flex gap-3.5 md:gap-4 overflow-x-auto no-scrollbar">
-              {similarList.map((sim) => {
-                const simYear = getCimaYear(sim);
-                const badge = getCimaRatingDisplay(sim);
-                return (
-                  <button
-                    key={getCompositeKey(sim)}
-                    type="button"
-                    onClick={() => onOpenDetail(sim, getMediaType(sim))}
-                    className="w-[128px] md:w-[152px] shrink-0 text-left active:scale-[0.98] transition-transform cursor-pointer"
-                  >
-                    <div className="aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
-                      <CimaArtwork item={sim} variant="poster" />
-                    </div>
-                    <p className="text-[13px] font-medium text-[#F5F5F7] truncate mt-2">
-                      {sim.title}
-                    </p>
-                    <p className="text-[11.5px] text-[#A1A1AA] mt-0.5 tabular-nums truncate">
-                      {[simYear, badge ? `${badge.source} ${badge.value}` : null].filter(Boolean).join(" · ")}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* 8. MORE FROM THE DIRECTOR & CAST */}
-        {relatedWorks.length > 0 && (
-          <section className="mt-7 md:mt-9 pb-6">
-            <h2 className="cima-display text-[17px] md:text-[19px] font-semibold text-[#F5F5F7] mb-3">
-              {relatedHeading}
-            </h2>
-            <div className="flex gap-3.5 md:gap-4 overflow-x-auto no-scrollbar">
-              {relatedWorks.map((rel) => {
-                const relYear = getCimaYear(rel);
-                const badge = getCimaRatingDisplay(rel);
-                return (
-                  <button
-                    key={getCompositeKey(rel)}
-                    type="button"
-                    onClick={() => onOpenDetail(rel, getMediaType(rel))}
-                    className="w-[116px] md:w-[144px] shrink-0 text-left active:scale-[0.98] transition-transform cursor-pointer"
-                  >
-                    <div className="aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#121216]">
-                      <CimaArtwork item={rel} variant="poster" />
-                    </div>
-                    <p className="text-[13px] font-medium text-[#F5F5F7] truncate mt-2">
-                      {rel.title}
-                    </p>
-                    <p className="text-[11.5px] text-[#A1A1AA] mt-0.5 tabular-nums truncate">
-                      {[relYear, badge ? `${badge.source} ${badge.value}` : null].filter(Boolean).join(" · ")}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
       </div>
-
-      {/* OFFICIAL TRAILER MODAL */}
-      {trailerModalId && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Official Trailer"
-          className="fixed inset-0 z-50 bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-4 md:p-8"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setTrailerModalId(null);
-          }}
-        >
-          <div className="w-full max-w-[920px] flex justify-end mb-3">
-            <button
-              type="button"
-              onClick={() => setTrailerModalId(null)}
-              className="w-10 h-10 rounded-full bg-[#1B1B21] hover:bg-[#24242C] flex items-center justify-center text-[#F5F5F7] cursor-pointer"
-              aria-label="Close Trailer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="w-full max-w-[920px] aspect-video rounded-2xl overflow-hidden bg-black shadow-2xl">
-            <iframe
-              className="w-full h-full"
-              src={`https://www.youtube.com/embed/${encodeURIComponent(trailerModalId)}?rel=0&modestbranding=1`}
-              title="Official Trailer"
-              allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
