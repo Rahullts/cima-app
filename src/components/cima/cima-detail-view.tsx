@@ -589,7 +589,23 @@ export function CimaDetailView({
     };
   }, [detail, seedMovie, existing, tmdbId, mediaType, crewInfo.director]);
 
-  const ratingsTargets = React.useMemo(() => [canonical], [canonical]);
+  // Never request external ratings while still showing placeholder "Untitled" metadata
+  // before /api/tmdb resolves (otherwise /api/ratings searches Cinemeta for "Untitled").
+  const hasRealTitleForRatings =
+    (typeof canonical.imdb_id === "string" && /^tt\d+$/.test(canonical.imdb_id)) ||
+    Boolean(
+      !loading &&
+        canonical.title &&
+        canonical.title.trim().toLowerCase() !== "untitled"
+    ) ||
+    Boolean(
+      (seedMovie?.title && seedMovie.title.trim().toLowerCase() !== "untitled") ||
+        (existing?.title && existing.title.trim().toLowerCase() !== "untitled")
+    );
+  const ratingsTargets = React.useMemo(
+    () => (hasRealTitleForRatings ? [canonical] : []),
+    [hasRealTitleForRatings, canonical]
+  );
   const { enrichMovie } = useExternalRatingsMap(ratingsTargets);
   const ratedMovie = enrichMovie(canonical);
 

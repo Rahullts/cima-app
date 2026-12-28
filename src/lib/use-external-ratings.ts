@@ -9,6 +9,14 @@ import {
 import { getCompositeKey, getMediaType } from "@/lib/media-identity";
 import type { Movie } from "@/types";
 
+const PLACEHOLDER_TITLES = new Set(["untitled", "unknown", "loading", "n/a", "none", "tbd"]);
+
+function isUsableRatingTarget(m: Movie): boolean {
+  if (typeof m.imdb_id === "string" && /^tt\d+$/.test(m.imdb_id)) return true;
+  const trimmed = String(m.title || "").trim().toLowerCase();
+  return trimmed.length > 0 && !PLACEHOLDER_TITLES.has(trimmed);
+}
+
 /**
  * Hydrates verified IMDb & Letterboxd ratings via /api/ratings for a list of titles.
  * Keyed strictly by composite (media_type, tmdb_id) so no title ever inherits another film's rating.
@@ -20,7 +28,7 @@ export function useExternalRatingsMap(movies: Array<Movie | null | undefined>) {
     const seen = new Set<string>();
     const keys: string[] = [];
     for (const m of movies) {
-      if (!m) continue;
+      if (!m || !isUsableRatingTarget(m)) continue;
       const tmdbId = Number(m.tmdb_id || m.id);
       if (!Number.isInteger(tmdbId) || tmdbId <= 0) continue;
       const ck = getCompositeKey(m);
@@ -40,7 +48,7 @@ export function useExternalRatingsMap(movies: Array<Movie | null | undefined>) {
     const immediate: Record<string, ExternalRatingPayload> = {};
 
     for (const m of movies) {
-      if (!m) continue;
+      if (!m || !isUsableRatingTarget(m)) continue;
       const tmdbId = Number(m.tmdb_id || m.id);
       if (!Number.isInteger(tmdbId) || tmdbId <= 0) continue;
       const ck = getCompositeKey(m);

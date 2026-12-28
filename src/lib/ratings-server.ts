@@ -32,6 +32,8 @@ function setCached(key: string, data: ExternalRatingPayload) {
   });
 }
 
+const PLACEHOLDER_TITLES = new Set(["untitled", "unknown", "loading", "n a", "none", "tbd"]);
+
 function normalizeTitle(raw?: string | null): string {
   return String(raw || "")
     .normalize("NFD")
@@ -39,6 +41,11 @@ function normalizeTitle(raw?: string | null): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+}
+
+function isUsableLookupTitle(raw?: string | null): boolean {
+  const norm = normalizeTitle(raw);
+  return norm.length > 0 && !PLACEHOLDER_TITLES.has(norm);
 }
 
 function parseScore10(raw: unknown): number | null {
@@ -99,8 +106,8 @@ async function fetchFromOmdb(opts: {
   url.searchParams.set("apikey", apiKey);
   if (opts.imdbId && /^tt\d+$/.test(opts.imdbId)) {
     url.searchParams.set("i", opts.imdbId);
-  } else if (opts.title) {
-    url.searchParams.set("t", opts.title);
+  } else if (isUsableLookupTitle(opts.title)) {
+    url.searchParams.set("t", String(opts.title).trim());
     url.searchParams.set("type", opts.mediaType === "tv" ? "series" : "movie");
     const yr = parseYear(opts.releaseDate);
     if (yr > 1880) url.searchParams.set("y", String(yr));
@@ -135,18 +142,18 @@ async function fetchFromCinemeta(opts: {
   const typeSeg = opts.mediaType === "tv" ? "series" : "movie";
   let imdbId = opts.imdbId && /^tt\d+$/.test(opts.imdbId) ? opts.imdbId : null;
 
-  if (!imdbId && opts.title) {
+  if (!imdbId && isUsableLookupTitle(opts.title)) {
     const targetTitle = normalizeTitle(opts.title);
     const targetYear = parseYear(opts.releaseDate);
     const searchUrl = `https://v3-cinemeta.strem.io/catalog/${typeSeg}/top/search=${encodeURIComponent(
-      opts.title
+      String(opts.title).trim()
     )}.json`;
     const searchRes = await fetchJsonWithRetry(searchUrl, REQUEST_TIMEOUT_MS, 1);
     if (!searchRes.ok) {
       return { rating: null, imdbId: null, transientError: searchRes.transient };
     }
     const metas = Array.isArray(searchRes.json?.metas) ? searchRes.json.metas : [];
-    const match = metas.find((m: any) => {
+    const exactMatches = metas.filter((m: any) => {
       if (!m?.id || !/^tt\d+$/.test(String(m.id))) return false;
       if (normalizeTitle(m.name) !== targetTitle) return false;
       const metaYear = parseYear(m.releaseInfo || m.year);
@@ -155,6 +162,13 @@ async function fetchFromCinemeta(opts: {
       }
       return true;
     });
+    // Avoid picking an arbitrary remake when no release year was supplied and multiple matches exist.
+    const match =
+      targetYear > 1880
+        ? exactMatches[0]
+        : exactMatches.length === 1
+          ? exactMatches[0]
+          : undefined;
     if (match?.id) imdbId = String(match.id);
   }
 
@@ -188,13 +202,28 @@ export async function resolveExternalRatingsServer(opts: {
   releaseDate?: string | null;
   imdbId?: string | null;
 }): Promise<ExternalRatingPayload> {
-  const cacheKey = `${opts.mediaType}:${opts.tmdbId}`;
+  const validInputImdbId =
+    opts.imdbId && /^tt\d+$/.test(opts.imdbId) ? opts.imdbId : null;
+  const usableTitle = isUsableLookupTitle(opts.title);
+  const cacheKey = `v2:${opts.mediaType}:${opts.tmdbId}`;
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
+  // Never query or poison the 24h cache with missing/placeholder titles (e.g. "Untitled").
+  if (!validInputImdbId && !usableTitle) {
+    return {
+      imdb_rating: null,
+      letterboxd_rating: null,
+      letterboxd_scale: null,
+      imdb_id: null,
+      source_imdb: null,
+      source_letterboxd: null,
+      rating_updated_at: null,
+    };
+  }
+
   let imdbRating: number | null = null;
-  let resolvedImdbId: string | null =
-    opts.imdbId && /^tt\d+$/.test(opts.imdbId) ? opts.imdbId : null;
+  let resolvedImdbId: string | null = validInputImdbId;
   let sourceImdb: "omdb" | "cinemeta" | null = null;
   let transientError = false;
 
@@ -239,7 +268,8 @@ export async function resolveExternalRatingsServer(opts: {
     rating_updated_at: imdbRating !== null ? new Date().toISOString() : null,
   };
 
-  if (imdbRating !== null || !transientError) {
+  const hasDefinitiveLookupKey = Boolean(validInputImdbId) || parseYear(opts.releaseDate) > 1880;
+  if (imdbRating !== null || (!transientError && hasDefinitiveLookupKey)) {
     setCached(cacheKey, payload);
   }
   return payload;
