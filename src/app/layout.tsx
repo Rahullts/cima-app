@@ -10,7 +10,6 @@ export const metadata: Metadata = {
   description:
     "An editorial, cinematic movie discovery platform and personal film vault. Unify movie discovery, AI vibe exploration, Letterboxd diary migration, and custom collections.",
   applicationName: "CIMA",
-  manifest: "/manifest.webmanifest",
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
@@ -43,6 +42,7 @@ export default function RootLayout({
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <meta name="color-scheme" content="dark light" />
+        <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

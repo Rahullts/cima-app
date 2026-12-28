@@ -5,7 +5,7 @@
 // - Never stores video binaries, auth tokens, API responses, or private library records
 // - Uses network-first navigation so app updates are always fresh
 
-const SHELL_CACHE = "cima-shell-v2";
+const SHELL_CACHE = "cima-shell-v3";
 const SHARE_INBOX_CACHE = "cima-share-inbox-v1";
 const SHARE_TTL_MS = 30 * 60 * 1000; // 30 minutes max retention
 const SHARE_DEDUPE_WINDOW_MS = 15 * 1000; // 15s duplicate intent guard
@@ -200,7 +200,6 @@ self.addEventListener("install", (event) => {
       .open(SHELL_CACHE)
       .then((cache) =>
         cache.addAll([
-          "/manifest.webmanifest",
           "/icons/icon-192.png",
           "/icons/icon-512.png",
         ])
