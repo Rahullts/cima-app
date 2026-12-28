@@ -15,7 +15,7 @@ import {
   Info,
 } from "lucide-react";
 import { getBrowserClient, getSupabaseConfig } from "@/lib/supabase/client";
-import { CineasteLogo } from "@/components/ui/cineaste-logo";
+import { CimaBrandLogo } from "@/components/cima/cima-visuals";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -252,7 +252,7 @@ function formatOAuthError(provider: "google" | "github", rawMessage?: string | n
   const msg = String(rawMessage || "").trim();
   const lower = msg.toLowerCase();
   if (lower.includes("provider is not enabled") || lower.includes("unsupported provider")) {
-    return `${label} sign-in is not yet enabled in this CIMA Supabase project. Enable ${label} under Supabase Authentication → Providers with your OAuth Client ID & Secret, or sign in with email and password.`;
+    return `${label} sign-in isn't enabled yet in Supabase (Authentication → Providers → ${label}). Use Email below or enable ${label} first.`;
   }
   if (lower.includes("redirect") && lower.includes("url")) {
     return `${label} redirect URL mismatch. Ensure ${typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : "/auth/callback"} is listed in Supabase Redirect URLs.`;
@@ -345,307 +345,295 @@ function formatOAuthError(provider: "google" | "github", rawMessage?: string | n
       aria-labelledby="auth-modal-title"
       {...({ closedby: "any" } as any)}
       data-testid="auth-modal"
-      className="m-auto w-[calc(100%-1.5rem)] max-w-3xl rounded-3xl bg-[#15181D] text-[#F2F4F7] p-0 shadow-[0_32px_90px_rgba(5,8,15,0.65)] backdrop:bg-[#0E1013]/75 backdrop:backdrop-blur-md overflow-hidden select-none border-0"
+      className="cima-body m-auto w-[calc(100%-2rem)] max-w-[356px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[24px] bg-[#0D0D11] text-[#F5F5F7] p-0 ring-1 ring-white/[0.08] shadow-[0_28px_80px_rgba(0,0,0,0.82)] backdrop:bg-black/75 backdrop:backdrop-blur-md border-0"
     >
-      <div className="flex flex-col md:flex-row min-h-[500px]">
-        {/* Left Editorial Film Stage */}
-        <div className="hidden md:flex md:w-[44%] relative flex-col justify-between p-8 bg-gradient-to-br from-[#1D2128] via-[#15181D] to-[#0E1013] overflow-hidden">
-          <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-white/[0.04] blur-3xl pointer-events-none" />
-          <div className="absolute -top-20 right-0 w-48 h-48 rounded-full bg-[#22C55E]/[0.06] blur-3xl pointer-events-none" />
+      <div className="relative p-6 sm:p-[26px] overflow-hidden">
+        {/* Subtle ambient champagne cinema glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-56 h-36 rounded-full bg-[#E0A958]/[0.09] blur-3xl"
+        />
 
-          <div className="relative z-10">
-            <CineasteLogo size={34} showWordmark={true} forceLightWordmark={true} />
-          </div>
-
-          <div className="relative z-10 space-y-4 my-auto py-8">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-[#22C55E] font-medium">
-              Personal Cinema Archive
-            </p>
-            <h3 className="font-serif italic text-3xl leading-[1.15] text-white/95">
-              Films worth keeping, organized in one quiet space.
-            </h3>
-            <p className="text-sm text-[#A0A6B2] leading-relaxed">
-              Save watchlists, log screenings, curate personal ratings, and organize collections seamlessly across devices.
-            </p>
-          </div>
-
-          <div className="relative z-10 flex items-center gap-4 text-xs text-[#8E95A2]">
-            <span>Synced Watchlist</span>
-            <span aria-hidden="true">•</span>
-            <span>Private Diary</span>
-            <span aria-hidden="true">•</span>
-            <span>Collections</span>
-          </div>
-        </div>
-
-        {/* Right Authentication Form Panel */}
-        <div className="flex-1 p-6 sm:p-8 lg:p-10 flex flex-col justify-between relative bg-[#0E1013]">
+        {/* Compact top row: CIMA brand + close button */}
+        <div className="relative z-10 flex items-center justify-between mb-5">
+          <CimaBrandLogo size="sm" />
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close authentication modal"
-            className="absolute top-5 right-5 w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/80 hover:text-white grid place-items-center transition cursor-pointer"
+            aria-label="Close sign in dialog"
+            className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-[#A1A1AA] hover:text-[#F5F5F7] grid place-items-center transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
 
-          <div className="space-y-6">
-            <div className="space-y-1.5 pr-10">
-              <div className="md:hidden mb-3">
-                <CineasteLogo size={30} showWordmark={true} forceLightWordmark={true} />
-              </div>
-              <h1
-                id="auth-modal-title"
-                className="font-heading text-2xl sm:text-[1.65rem] font-semibold tracking-tight text-white"
-              >
-                {mode === "signin"
-                  ? "Sign in to CIMA"
-                  : mode === "signup"
-                  ? "Create your account"
-                  : "Reset your password"}
-              </h1>
-              <p className="text-[13px] text-[#9FA5B8] leading-relaxed">
-                {mode === "signin"
-                  ? "Access your saved films, screening dates, and custom shelves."
-                  : mode === "signup"
-                  ? "Start your personal cinema journal in seconds."
-                  : "Enter your account email to receive recovery instructions."}
-              </p>
+        {/* Minimal heading */}
+        <div className="relative z-10 space-y-1 mb-5">
+          <h1
+            id="auth-modal-title"
+            className="cima-display text-[20px] font-semibold tracking-[-0.02em] text-[#F5F5F7] leading-tight"
+          >
+            {mode === "signin"
+              ? "Sign in"
+              : mode === "signup"
+              ? "Create account"
+              : "Reset password"}
+          </h1>
+          <p className="text-[12.5px] text-[#8E8E98] leading-snug">
+            {mode === "signin"
+              ? "Sync your watchlist, diary & shelves."
+              : mode === "signup"
+              ? "Keep your films synced across devices."
+              : "We'll email you a recovery link."}
+          </p>
+        </div>
+
+        <div className="relative z-10 space-y-3.5">
+          {!isConfigured && (
+            <div className="p-2.5 rounded-xl bg-white/[0.05] text-[#D4D4D8] text-[11.5px] flex items-start gap-2">
+              <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#E0A958]" />
+              <span className="leading-snug">
+                Cloud auth is not configured in this environment.
+              </span>
             </div>
+          )}
 
-            {!isConfigured && (
-              <div className="p-3 rounded-xl bg-elevated text-foreground text-xs flex items-start gap-2.5">
-                <Info className="w-4 h-4 shrink-0 mt-0.5 text-foreground" />
-                <span className="leading-relaxed">
-                  Cloud auth is not configured in this environment. Set{" "}
-                  <code>NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-                  <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
-                </span>
-              </div>
-            )}
+          {formErrorMsg && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-xl bg-rose-500/[0.12] ring-1 ring-rose-500/20 text-rose-200 text-[11.5px] flex items-start gap-2"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-400" />
+              <span className="leading-snug">{formErrorMsg}</span>
+            </div>
+          )}
 
-            {formErrorMsg && (
-              <div
-                role="alert"
-                className="p-3 rounded-xl bg-rose-500/15 text-rose-300 text-xs flex items-start gap-2.5"
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-                <span className="leading-relaxed">{formErrorMsg}</span>
-              </div>
-            )}
+          {successMsg && (
+            <div
+              role="status"
+              className="p-2.5 rounded-xl bg-[#E0A958]/[0.12] ring-1 ring-[#E0A958]/25 text-[#F6DFBA] text-[11.5px] flex items-start gap-2"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#E0A958]" />
+              <span className="leading-snug">{successMsg}</span>
+            </div>
+          )}
 
-            {successMsg && (
-              <div
-                role="status"
-                className="p-3 rounded-xl bg-[#22C55E]/15 text-[#4ADE80] text-xs flex items-start gap-2.5"
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#22C55E]" />
-                <span className="leading-relaxed">{successMsg}</span>
-              </div>
-            )}
-
-            {mode !== "reset" && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleOAuthSignIn("google")}
-                    className="h-11 px-4 rounded-xl bg-[#15181D] hover:bg-[#1D2128] text-white text-sm font-medium flex items-center justify-center gap-2.5 transition active:scale-[0.99] disabled:opacity-50 cursor-pointer"
-                  >
-                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                      <path
-                        fill="#4285F4"
-                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.36 24 12 24z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                      />
-                    </svg>
-                    <span>Google</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleOAuthSignIn("github")}
-                    className="h-11 px-4 rounded-xl bg-[#15181D] hover:bg-[#1D2128] text-white text-sm font-medium flex items-center justify-center gap-2.5 transition active:scale-[0.99] disabled:opacity-50 cursor-pointer"
-                  >
-                    <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
-                      <path
-                        fillRule="evenodd"
-                        clipRule="evenodd"
-                        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-                      />
-                    </svg>
-                    <span>GitHub</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-center py-0.5">
-                  <span className="text-xs text-[#8E95A2] shrink-0">
-                    or continue with email
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <form noValidate onSubmit={handleSubmit} className="space-y-4">
-              {mode === "signup" && (
-                <div className="space-y-1.5">
-                  <label htmlFor="auth-fullname" className="text-xs font-medium text-[#A0A6B2] block">
-                    Display Name
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8E95A2]" />
-                    <input
-                      id="auth-fullname"
-                      type="text"
-                      value={fullName}
-                      disabled={loading}
-                      onChange={(e) => {
-                        setFullName(e.target.value);
-                        if (fullNameError) setFullNameError(null);
-                      }}
-                      placeholder="Your name or handle"
-                      className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[#15181D] focus:bg-[#1D2128] text-sm text-white placeholder:text-[#6B7186] outline-none focus:ring-1 focus:ring-white/15 transition disabled:opacity-50"
+          {mode !== "reset" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleOAuthSignIn("google")}
+                  className="h-10 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] ring-1 ring-white/[0.08] text-[#F5F5F7] text-[13px] font-medium flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
                     />
-                  </div>
-                  {fullNameError && (
-                    <p role="alert" className="text-xs text-rose-400 flex items-center gap-1 mt-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{fullNameError}</span>
-                    </p>
-                  )}
-                </div>
-              )}
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.36 24 12 24z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
+                    />
+                  </svg>
+                  <span>Google</span>
+                </button>
 
-              <div className="space-y-1.5">
-                <label htmlFor="auth-email" className="text-xs font-medium text-[#A0A6B2] block">
-                  Email Address
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleOAuthSignIn("github")}
+                  className="h-10 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] ring-1 ring-white/[0.08] text-[#F5F5F7] text-[13px] font-medium flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                >
+                  <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fillRule="evenodd"
+                      clipRule="evenodd"
+                      d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+                    />
+                  </svg>
+                  <span>GitHub</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-white/[0.08]" />
+                <span className="text-[11px] uppercase tracking-[0.12em] text-[#71717A]">
+                  or
+                </span>
+                <span className="h-px flex-1 bg-white/[0.08]" />
+              </div>
+            </div>
+          )}
+
+          <form noValidate onSubmit={handleSubmit} className="space-y-3">
+            {mode === "signup" && (
+              <div className="space-y-1">
+                <label htmlFor="auth-fullname" className="text-[11.5px] font-medium text-[#A1A1AA] block">
+                  Name
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8E95A2]" />
+                  <User className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A]" />
                   <input
-                    id="auth-email"
-                    type="email"
-                    autoFocus
-                    value={email}
+                    id="auth-fullname"
+                    name="fullname"
+                    type="text"
+                    autoComplete="name"
+                    enterKeyHint="next"
+                    required
+                    value={fullName}
                     disabled={loading}
                     onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (emailError) setEmailError(null);
+                      setFullName(e.target.value);
+                      if (fullNameError) setFullNameError(null);
                     }}
-                    placeholder="name@example.com"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-[#15181D] focus:bg-[#1D2128] text-sm text-white placeholder:text-[#6B7186] outline-none focus:ring-1 focus:ring-white/15 transition disabled:opacity-50"
+                    placeholder="Your name"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/[0.04] focus:bg-white/[0.07] ring-1 ring-white/[0.07] focus:ring-white/[0.22] text-[13px] text-[#F5F5F7] placeholder:text-[#5C5C66] outline-none transition disabled:opacity-50"
                   />
                 </div>
-                {emailError && (
-                  <p role="alert" className="text-xs text-rose-400 flex items-center gap-1 mt-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{emailError}</span>
+                {fullNameError && (
+                  <p role="alert" className="text-[11px] text-rose-400 flex items-center gap-1 pt-0.5">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{fullNameError}</span>
                   </p>
                 )}
               </div>
+            )}
 
-              {mode !== "reset" && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="auth-password" className="text-xs font-medium text-[#A0A6B2]">
-                      Password
-                    </label>
-                    {mode === "signin" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMode("reset");
-                          setFormErrorMsg(null);
-                          setEmailError(null);
-                          setPasswordError(null);
-                        }}
-                        className="text-xs text-[#22C55E] hover:underline font-medium cursor-pointer"
-                      >
-                        Forgot password?
-                      </button>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8E95A2]" />
-                    <input
-                      id="auth-password"
-                      type={showPassword ? "text" : "password"}
-                      value={password}
-                      disabled={loading}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (passwordError) setPasswordError(null);
-                      }}
-                      placeholder="Enter your password"
-                      className="w-full h-11 pl-10 pr-10 rounded-xl bg-[#15181D] focus:bg-[#1D2128] text-sm text-white placeholder:text-[#6B7186] outline-none focus:ring-1 focus:ring-white/15 transition disabled:opacity-50"
-                    />
+            <div className="space-y-1">
+              <label htmlFor="auth-email" className="text-[11.5px] font-medium text-[#A1A1AA] block">
+                Email
+              </label>
+              <div className="relative">
+                <Mail className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A]" />
+                <input
+                  id="auth-email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  spellCheck={false}
+                  enterKeyHint={mode === "reset" ? "done" : "next"}
+                  required
+                  autoFocus={mode === "reset"}
+                  value={email}
+                  disabled={loading}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
+                  placeholder="you@example.com"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-white/[0.04] focus:bg-white/[0.07] ring-1 ring-white/[0.07] focus:ring-white/[0.22] text-[13px] text-[#F5F5F7] placeholder:text-[#5C5C66] outline-none transition disabled:opacity-50"
+                />
+              </div>
+              {emailError && (
+                <p role="alert" className="text-[11px] text-rose-400 flex items-center gap-1 pt-0.5">
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  <span>{emailError}</span>
+                </p>
+              )}
+            </div>
+
+            {mode !== "reset" && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="auth-password" className="text-[11.5px] font-medium text-[#A1A1AA]">
+                    Password
+                  </label>
+                  {mode === "signin" && (
                     <button
                       type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8E95A2] hover:text-white transition-colors p-1 cursor-pointer"
+                      onClick={() => {
+                        setMode("reset");
+                        setFormErrorMsg(null);
+                        setEmailError(null);
+                        setPasswordError(null);
+                      }}
+                      className="text-[11px] text-[#E0A958] hover:text-[#F6DFBA] font-medium transition cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      Forgot?
                     </button>
-                  </div>
-                  {passwordError && (
-                    <p role="alert" className="text-xs text-rose-400 flex items-center gap-1 mt-1">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{passwordError}</span>
-                    </p>
                   )}
                 </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full h-11 mt-1 rounded-xl bg-[#F2F4F7] hover:bg-white text-[#0E1013] font-heading font-semibold text-sm inline-flex items-center justify-center gap-2 transition shadow-lg disabled:opacity-50 active:scale-[0.99] cursor-pointer"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-[#0E1013]" />
-                    <span>
-                      {mode === "signin"
-                        ? "Signing in..."
-                        : mode === "signup"
-                        ? "Creating account..."
-                        : "Sending link..."}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>
-                      {mode === "signin"
-                        ? "Log In"
-                        : mode === "signup"
-                        ? "Create Account"
-                        : "Send Recovery Link"}
-                    </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
+                <div className="relative">
+                  <Lock className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A]" />
+                  <input
+                    id="auth-password"
+                    name={mode === "signup" ? "new-password" : "password"}
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                    enterKeyHint="done"
+                    required
+                    value={password}
+                    disabled={loading}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (passwordError) setPasswordError(null);
+                    }}
+                    placeholder={mode === "signup" ? "Min 6 characters" : "Password"}
+                    className="w-full h-10 pl-9 pr-9 rounded-xl bg-white/[0.04] focus:bg-white/[0.07] ring-1 ring-white/[0.07] focus:ring-white/[0.22] text-[13px] text-[#F5F5F7] placeholder:text-[#5C5C66] outline-none transition disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#F5F5F7] transition p-1 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+                {passwordError && (
+                  <p role="alert" className="text-[11px] text-rose-400 flex items-center gap-1 pt-0.5">
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{passwordError}</span>
+                  </p>
                 )}
-              </button>
-            </form>
-          </div>
+              </div>
+            )}
 
-          <div className="mt-5 text-center text-xs text-[#A0A6B2]">
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-10 mt-1 rounded-xl bg-[#F5F5F7] hover:bg-white text-[#08080A] font-semibold text-[13px] inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 active:scale-[0.98] cursor-pointer"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#08080A]" />
+                  <span>
+                    {mode === "signin"
+                      ? "Signing in…"
+                      : mode === "signup"
+                      ? "Creating…"
+                      : "Sending…"}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {mode === "signin"
+                      ? "Sign in"
+                      : mode === "signup"
+                      ? "Create account"
+                      : "Send reset link"}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="pt-1 text-center text-[12px] text-[#8E8E98]">
             {mode === "signin" ? (
               <p>
-                New to CIMA?{" "}
+                New here?{" "}
                 <button
                   type="button"
                   onClick={() => {
@@ -655,14 +643,14 @@ function formatOAuthError(provider: "google" | "github", rawMessage?: string | n
                     setPasswordError(null);
                     setFullNameError(null);
                   }}
-                  className="text-[#22C55E] font-semibold hover:underline cursor-pointer"
+                  className="text-[#F5F5F7] hover:text-[#E0A958] font-medium transition cursor-pointer"
                 >
-                  Create a free account
+                  Create account
                 </button>
               </p>
             ) : (
               <p>
-                Already have an account?{" "}
+                Have an account?{" "}
                 <button
                   type="button"
                   onClick={() => {
@@ -672,9 +660,9 @@ function formatOAuthError(provider: "google" | "github", rawMessage?: string | n
                     setPasswordError(null);
                     setFullNameError(null);
                   }}
-                  className="text-[#22C55E] font-semibold hover:underline cursor-pointer"
+                  className="text-[#F5F5F7] hover:text-[#E0A958] font-medium transition cursor-pointer"
                 >
-                  Log in
+                  Sign in
                 </button>
               </p>
             )}

@@ -20,7 +20,7 @@ const processedOAuthCodes = new Set<string>();
 function formatAuthErrorMessage(code: string | null, description: string | null): string {
   const normalized = (code || "").toLowerCase();
   if (normalized === "access_denied") {
-    return "Google sign-in was cancelled. You can continue browsing or try again.";
+    return "Sign-in was cancelled. You can continue browsing or try again.";
   }
   if (normalized === "profile_init_failed") {
     return description
@@ -28,7 +28,7 @@ function formatAuthErrorMessage(code: string | null, description: string | null)
       : "Signed in, but profile setup could not complete. Please retry.";
   }
   if (normalized === "oauth_exchange_failed") {
-    return "Could not complete Google authentication. Please try signing in again.";
+    return "Could not complete sign-in. Please try again.";
   }
   if (normalized === "missing_auth_code") {
     return "Authentication callback did not receive a valid authorization code.";
@@ -710,7 +710,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={() => retryProfileSetup()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#00D878] text-[#050608] text-[11px] font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F5F5F7] text-[#08080A] text-[11px] font-semibold cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
                   <span>Retry</span>
