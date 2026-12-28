@@ -849,7 +849,7 @@ export function CimaDetailView({
         {shouldAutoplayHeroTrailer && heroTrailerSrc && (
           <div
             aria-hidden="true"
-            className={`absolute inset-0 z-[1] overflow-hidden [clip-path:inset(0)] pointer-events-none transition-opacity duration-700 ${
+            className={`absolute inset-0 z-[1] flex items-start sm:items-center justify-center overflow-hidden [clip-path:inset(0)] pointer-events-none transition-opacity duration-700 ${
               trailerReady ? "opacity-100" : "opacity-0"
             }`}
           >
@@ -878,7 +878,7 @@ export function CimaDetailView({
                   sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
                 }
               }}
-              className="absolute top-1/2 left-1/2 w-full min-h-full aspect-video -translate-x-1/2 -translate-y-1/2 border-0 pointer-events-none"
+              className="w-full sm:w-auto sm:h-full max-w-full aspect-video border-0 pointer-events-none"
             />
           </div>
         )}
@@ -937,14 +937,14 @@ export function CimaDetailView({
       </div>
 
       {/* 2. POSTER + ESSENTIAL HEADER */}
-      <div className="max-w-[1160px] mx-auto px-5 md:px-8 -mt-16 md:-mt-24 relative z-30">
+      <div className="max-w-[1160px] mx-auto px-5 md:px-8 -mt-16 md:-mt-24 relative z-30 pointer-events-none">
         <div className="flex flex-col md:flex-row md:items-end gap-4 md:gap-7">
           <div className="flex gap-4 md:gap-7 items-end flex-1 min-w-0">
-            <div className="w-[106px] sm:w-[124px] md:w-[160px] aspect-[2/3] rounded-2xl overflow-hidden shrink-0 shadow-[0_18px_40px_rgba(0,0,0,0.78)] bg-[#121216]">
+            <div className="pointer-events-auto w-[106px] sm:w-[124px] md:w-[160px] aspect-[2/3] rounded-2xl overflow-hidden shrink-0 shadow-[0_18px_40px_rgba(0,0,0,0.78)] bg-[#121216]">
               <CimaArtwork item={canonical} variant="poster" />
             </div>
 
-            <div className="flex-1 min-w-0 pb-1">
+            <div className="pointer-events-auto flex-1 min-w-0 pb-1">
               <h1 className="cima-display text-[26px] sm:text-[30px] md:text-[40px] font-semibold leading-[1.08] text-[#F5F5F7]">
                 {canonical.title}
               </h1>
@@ -991,7 +991,7 @@ export function CimaDetailView({
           </div>
 
           {/* Borderless Action Row (side-by-side on desktop) */}
-          <div className="grid grid-cols-3 gap-2.5 md:w-[360px] shrink-0">
+          <div className="pointer-events-auto grid grid-cols-3 gap-2.5 md:w-[360px] shrink-0">
             <button
               type="button"
               onClick={() => void handleToggleWatchlist()}
@@ -1026,7 +1026,10 @@ export function CimaDetailView({
             </button>
           </div>
         </div>
+      </div>
 
+      {/* 3. DETAILS BODY */}
+      <div className="max-w-[1160px] mx-auto px-5 md:px-8 relative z-30">
         {/* Mood / Genre Tags on mobile */}
         {moodTags.length > 0 && (
           <div className="md:hidden mt-4 flex flex-wrap gap-2">
