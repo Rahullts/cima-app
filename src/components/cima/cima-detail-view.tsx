@@ -727,6 +727,36 @@ export function CimaDetailView({
   const trailerKey: string | null = React.useMemo(() => pickBestTrailerKey(detail), [detail]);
   const shouldAutoplayHeroTrailer = Boolean(trailerKey && !reducedMotion && !loading);
 
+  // Listen strictly to YouTube IFrame API messages and only fade the trailer in
+  // once playback ACTUALLY enters state 1 (PLAYING). If blocked/erroring, the crisp
+  // TMDB backdrop remains visible instead of a blank dark rectangle.
+  React.useEffect(() => {
+    if (!shouldAutoplayHeroTrailer) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== "https://www.youtube.com" && e.origin !== "https://www.youtube-nocookie.com") {
+        return;
+      }
+      if (heroIframeRef.current && e.source !== heroIframeRef.current.contentWindow) {
+        return;
+      }
+      try {
+        const payload = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+        if (!payload || typeof payload !== "object") return;
+        const playerState =
+          payload.event === "infoDelivery" ? payload.info?.playerState : payload.event === "onStateChange" ? payload.info : undefined;
+        if (playerState === 1) {
+          setTrailerReady(true);
+        } else if (payload.event === "onError") {
+          setTrailerReady(false);
+        }
+      } catch {
+        // Ignore non-JSON postMessages
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [shouldAutoplayHeroTrailer, tmdbId, trailerKey]);
+
   // Reset trailer playback fade/mute cleanly whenever navigating to another title
   React.useEffect(() => {
     setTrailerReady(false);
@@ -808,18 +838,18 @@ export function CimaDetailView({
       {/* 1. FULL-BLEED HERO BACKDROP WITH AUTOMATIC MUTED INLINE TRAILER */}
       <div
         ref={heroSectionRef}
-        className="relative w-full h-[300px] sm:h-[340px] md:h-[400px] lg:h-[440px] overflow-hidden bg-[#08080A]"
+        className="relative isolate z-0 w-full h-[300px] sm:h-[340px] md:h-[400px] lg:h-[440px] overflow-hidden [clip-path:inset(0)] bg-[#08080A]"
       >
         {/* Base cinematic backdrop always rendered underneath for instant load & fallback */}
-        <div className="w-full h-full cima-ambient-hero">
+        <div className="relative z-0 w-full h-full cima-ambient-hero">
           <CimaArtwork item={canonical} variant="backdrop" />
         </div>
 
-        {/* Muted inline auto-playing YouTube trailer (smooth fade-in, respects reduced motion) */}
+        {/* Muted inline auto-playing YouTube trailer (only fades in once YouTube fires PLAYING=1) */}
         {shouldAutoplayHeroTrailer && heroTrailerSrc && (
           <div
             aria-hidden="true"
-            className={`absolute inset-0 overflow-hidden pointer-events-none transition-opacity duration-700 ${
+            className={`absolute inset-0 z-[1] overflow-hidden [clip-path:inset(0)] pointer-events-none transition-opacity duration-700 ${
               trailerReady ? "opacity-100" : "opacity-0"
             }`}
           >
@@ -830,28 +860,33 @@ export function CimaDetailView({
               title={`${canonical.title} official trailer preview`}
               allow="autoplay; encrypted-media; picture-in-picture"
               onLoad={() => {
-                if (trailerReadyTimerRef.current) {
-                  window.clearTimeout(trailerReadyTimerRef.current);
+                // Subscribe to YouTube IFrame API events so we only fade in on actual PLAYING=1
+                try {
+                  heroIframeRef.current?.contentWindow?.postMessage(
+                    JSON.stringify({ event: "listening", id: tmdbId, channel: "widget" }),
+                    "https://www.youtube.com"
+                  );
+                } catch {
+                  // Non-fatal
                 }
-                trailerReadyTimerRef.current = window.setTimeout(() => {
-                  setTrailerReady(true);
-                  sendYouTubeCommand(heroIframeRef.current, "mute");
-                  if (heroInView && !trailerModalId) {
-                    sendYouTubeCommand(heroIframeRef.current, "playVideo");
-                  } else {
-                    sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
-                  }
-                }, 900);
+                sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onStateChange"]);
+                sendYouTubeCommand(heroIframeRef.current, "addEventListener", ["onError"]);
+                sendYouTubeCommand(heroIframeRef.current, "mute");
+                if (heroInView && !trailerModalId) {
+                  sendYouTubeCommand(heroIframeRef.current, "playVideo");
+                } else {
+                  sendYouTubeCommand(heroIframeRef.current, "pauseVideo");
+                }
               }}
-              className="absolute top-1/2 left-1/2 w-[140%] h-[140%] md:w-[125%] md:h-[125%] -translate-x-1/2 -translate-y-1/2 border-0 pointer-events-none"
+              className="absolute top-1/2 left-1/2 w-full min-h-full aspect-video -translate-x-1/2 -translate-y-1/2 border-0 pointer-events-none"
             />
           </div>
         )}
 
-        <div className="absolute inset-0 bg-gradient-to-b from-[#08080A]/60 via-[#08080A]/15 to-[#08080A]" />
-        <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#08080A]/65 via-transparent to-[#08080A]/65 pointer-events-none" />
+        <div className="absolute inset-0 z-[2] bg-gradient-to-b from-[#08080A]/60 via-[#08080A]/15 to-[#08080A] pointer-events-none" />
+        <div className="hidden lg:block absolute inset-0 z-[2] bg-gradient-to-r from-[#08080A]/65 via-transparent to-[#08080A]/65 pointer-events-none" />
 
-        <div className="absolute inset-x-0 top-0 h-full max-w-[1160px] mx-auto pointer-events-none">
+        <div className="absolute inset-x-0 top-0 z-20 h-full max-w-[1160px] mx-auto pointer-events-none">
           <button
             type="button"
             onClick={onBack}
@@ -870,7 +905,7 @@ export function CimaDetailView({
 
           {trailerKey ? (
             <div className="pointer-events-auto absolute bottom-5 right-4 md:right-8 z-20 flex items-center gap-2">
-              {shouldAutoplayHeroTrailer && (
+              {shouldAutoplayHeroTrailer && trailerReady && (
                 <button
                   type="button"
                   onClick={handleToggleHeroMute}
@@ -902,7 +937,7 @@ export function CimaDetailView({
       </div>
 
       {/* 2. POSTER + ESSENTIAL HEADER */}
-      <div className="max-w-[1160px] mx-auto px-5 md:px-8 -mt-16 md:-mt-24 relative z-10">
+      <div className="max-w-[1160px] mx-auto px-5 md:px-8 -mt-16 md:-mt-24 relative z-30">
         <div className="flex flex-col md:flex-row md:items-end gap-4 md:gap-7">
           <div className="flex gap-4 md:gap-7 items-end flex-1 min-w-0">
             <div className="w-[106px] sm:w-[124px] md:w-[160px] aspect-[2/3] rounded-2xl overflow-hidden shrink-0 shadow-[0_18px_40px_rgba(0,0,0,0.78)] bg-[#121216]">

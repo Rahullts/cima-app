@@ -280,6 +280,28 @@ function formatOAuthError(provider: "google" | "github", rawMessage?: string | n
     oauthInFlightRef.current = true;
     setLoading(true);
     try {
+      // Preflight Supabase's public /auth/v1/settings so disabled OAuth providers show
+      // a clear in-modal message instead of redirecting the user to a raw HTTP 400 JSON page.
+      if (config.url && config.anonKey) {
+        try {
+          const settingsRes = await fetch(`${config.url.replace(/\/+$/, "")}/auth/v1/settings`, {
+            headers: { apikey: config.anonKey },
+            cache: "no-store",
+          });
+          if (settingsRes.ok) {
+            const settings = await settingsRes.json().catch(() => null);
+            if (settings?.external && settings.external[provider] === false) {
+              setFormErrorMsg(formatOAuthError(provider, "Unsupported provider: provider is not enabled"));
+              oauthInFlightRef.current = false;
+              setLoading(false);
+              return;
+            }
+          }
+        } catch {
+          // Proceed normally to signInWithOAuth if preflight cannot be read
+        }
+      }
+
       // Derive callback strictly from the active browser origin so production stays on Render
       // and local development stays on its localhost port. Preserve /share-target context when
       // signing in during an incoming Share-to-Watchlist flow.
