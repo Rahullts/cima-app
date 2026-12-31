@@ -233,10 +233,107 @@ export async function searchOfficialTmdbPeople(query: string): Promise<UpstreamR
   };
 }
 
+let base44QuotaBlockedUntil = 0;
+const BASE44_QUOTA_COOLDOWN_MS = 1000 * 60 * 2; // 2 minutes
+const BASE44_QUOTA_ERROR_MSG =
+  "Live movie catalog quota is exhausted on the fallback proxy. Add a free TMDB_API_KEY (or TMDB_READ_ACCESS_TOKEN) in Render Environment Variables to restore full movies, TV series, trailers, cast, and streaming data.";
+
+function mapPayloadToOfficialTmdb(
+  payload: Record<string, any>
+): { path: string; params: Record<string, string | number | undefined>; normalizeResults?: boolean } | null {
+  const action = String(payload?.action || "").trim();
+  const page = Number(payload?.page) > 0 ? Number(payload.page) : 1;
+
+  if (action === "search" && payload.query) {
+    return {
+      path: "/search/movie",
+      params: {
+        query: String(payload.query),
+        include_adult: "false",
+        language: "en-US",
+        page,
+        ...(payload.year ? { primary_release_year: String(payload.year) } : {}),
+      },
+      normalizeResults: true,
+    };
+  }
+  if (action === "trending") {
+    const win = payload.window === "day" ? "day" : "week";
+    return {
+      path: `/trending/movie/${win}`,
+      params: { language: "en-US", page },
+      normalizeResults: true,
+    };
+  }
+  if (action === "upcoming") {
+    return {
+      path: "/movie/upcoming",
+      params: { language: "en-US", page },
+      normalizeResults: true,
+    };
+  }
+  if (action === "trendingPeople") {
+    const win = payload.window === "day" ? "day" : "week";
+    return {
+      path: `/trending/person/${win}`,
+      params: { language: "en-US", page },
+    };
+  }
+  if (action === "discover") {
+    return {
+      path: "/discover/movie",
+      params: {
+        language: "en-US",
+        include_adult: "false",
+        page,
+        sort_by: payload.sort_by ? String(payload.sort_by) : "popularity.desc",
+        ...(payload.with_genres ? { with_genres: String(payload.with_genres) } : {}),
+        ...(payload.language || payload.with_original_language
+          ? { with_original_language: String(payload.with_original_language || payload.language) }
+          : {}),
+        ...(payload.year || payload.primary_release_year
+          ? { primary_release_year: String(payload.primary_release_year || payload.year) }
+          : {}),
+        ...(payload.min_votes || payload["vote_count.gte"]
+          ? { "vote_count.gte": Number(payload["vote_count.gte"] || payload.min_votes) || 0 }
+          : {}),
+      },
+      normalizeResults: true,
+    };
+  }
+  return null;
+}
+
 export async function fetchBase44Proxy<T = any>(
   payload: Record<string, any>,
   timeoutMs: number = 10000
 ): Promise<UpstreamResult<T>> {
+  // Always bypass Base44 completely when direct TMDB credentials are configured
+  if (hasDirectTmdbCredentials()) {
+    const mapped = mapPayloadToOfficialTmdb(payload);
+    if (mapped) {
+      const directRes = await fetchOfficialTmdb<any>(mapped.path, mapped.params);
+      if (directRes.ok && directRes.data) {
+        const data =
+          mapped.normalizeResults && Array.isArray(directRes.data.results)
+            ? {
+                ...directRes.data,
+                results: directRes.data.results.map((r: any) =>
+                  r && r.id && !r.tmdb_id ? { ...r, tmdb_id: r.id } : r
+                ),
+              }
+            : directRes.data;
+        return { ok: true, status: 200, data: data as T };
+      }
+      return { ok: false, status: directRes.status || 502, error: directRes.error };
+    }
+  }
+
+  // Short-circuit immediately when the Base44 fallback proxy already returned 402 quota exhaustion
+  if (Date.now() < base44QuotaBlockedUntil) {
+    return { ok: false, status: 503, error: BASE44_QUOTA_ERROR_MSG };
+  }
+
   let lastErr: UpstreamResult<T> = { ok: false, status: 502, error: "Catalog proxy unavailable." };
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -246,6 +343,10 @@ export async function fetchBase44Proxy<T = any>(
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(timeoutMs),
       });
+      if (res.status === 402) {
+        base44QuotaBlockedUntil = Date.now() + BASE44_QUOTA_COOLDOWN_MS;
+        return { ok: false, status: 503, error: BASE44_QUOTA_ERROR_MSG };
+      }
       if (res.status === 429) {
         lastErr = { ok: false, status: 429, error: "Catalog rate limit reached. Please retry in a moment." };
         if (attempt < 2) {
