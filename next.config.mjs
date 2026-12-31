@@ -97,11 +97,6 @@ const nextConfig = {
         destination: "/library?tab=import",
         permanent: false,
       },
-      {
-        source: "/timeline",
-        destination: "/activity?tab=timeline",
-        permanent: false,
-      },
     ];
   },
 };
