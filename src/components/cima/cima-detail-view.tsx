@@ -194,6 +194,7 @@ function ProviderChipCard({ provider }: { provider: ProviderChip }) {
 }
 
 interface NormalizedSeasonEpisode {
+  id: number | null;
   episode_number: number;
   name: string;
   overview: string;
@@ -468,6 +469,7 @@ export function CimaDetailView({
           const eps = Array.isArray(data.episodes) ? data.episodes : [];
           setSeasonEpisodes(
             eps.map((ep: any) => ({
+              id: Number.isInteger(Number(ep.id)) && Number(ep.id) > 0 ? Number(ep.id) : null,
               episode_number: Number(ep.episode_number) || 0,
               name: String(ep.name || `Episode ${ep.episode_number}`),
               overview: String(ep.overview || ""),
@@ -683,7 +685,9 @@ export function CimaDetailView({
   const tvCompositeKey = getCompositeKey(canonical);
   const checkedEpisodes = episodeChecksMap[tvCompositeKey] || [];
 
-  const toggleEpisodeWatched = (seasonNum: number, epNum: number, epTitle: string) => {
+  const toggleEpisodeWatched = (seasonNum: number, ep: NormalizedSeasonEpisode) => {
+    const epNum = ep.episode_number;
+    const epTitle = ep.name;
     const epKey = `S${seasonNum}E${epNum}`;
     const already = checkedEpisodes.includes(epKey);
     const nextList = already
@@ -699,15 +703,64 @@ export function CimaDetailView({
     saveTvProgressMap(countMap);
 
     if (!already) {
-      void library.addActivity({
-        type: "watched",
+      const wasEmpty = checkedEpisodes.length === 0;
+      const baseActivity = {
         tmdb_id: tmdbId,
         title: canonical.title,
         poster_path: canonical.poster_path,
-        media_type: "tv",
+        media_type: "tv" as const,
+      };
+
+      // Emit series_started when watching the very first episode of a series
+      if (wasEmpty && (!existing || existing.status === "want")) {
+        void library.addActivity({
+          ...baseActivity,
+          type: "series_started",
+          season_number: seasonNum,
+          review: `Started ${canonical.title}`,
+        });
+      }
+
+      // Emit structured individual episode_watched record
+      void library.addActivity({
+        ...baseActivity,
+        type: "episode_watched",
+        season_number: seasonNum,
+        episode_id: ep.id ?? undefined,
+        episode_number: epNum,
+        episode_title: epTitle,
         review: `Watched ${epKey} — ${epTitle}`,
       });
-      onToast(`Logged ${epKey} · ${epTitle}`);
+
+      // Emit season_completed when every episode in the active season is checked
+      const seasonComplete =
+        seasonEpisodes.length > 0 &&
+        seasonEpisodes.every((se) => nextList.includes(`S${seasonNum}E${se.episode_number}`));
+      if (seasonComplete) {
+        void library.addActivity({
+          ...baseActivity,
+          type: "season_completed",
+          season_number: seasonNum,
+          review: `Completed Season ${seasonNum}`,
+        });
+      }
+
+      // Emit series_completed when checked episodes cover all regular-season episodes
+      const regularSeasonsTotal = seasonsList.reduce(
+        (sum, s) => sum + (Number(s?.episode_count) || 0),
+        0
+      );
+      const totalEpisodes =
+        regularSeasonsTotal || Number(canonical.number_of_episodes) || 0;
+      if (totalEpisodes > 0 && nextList.length >= totalEpisodes && checkedEpisodes.length < totalEpisodes) {
+        void library.addActivity({
+          ...baseActivity,
+          type: "series_completed",
+          review: `Completed ${canonical.title}`,
+        });
+      }
+
+      onToast(seasonComplete ? `Completed Season ${seasonNum} · ${epKey}` : `Logged ${epKey} · ${epTitle}`);
     } else {
       onToast(`Unchecked ${epKey}`);
     }
@@ -1224,7 +1277,7 @@ export function CimaDetailView({
                       </div>
                       <button
                         type="button"
-                        onClick={() => toggleEpisodeWatched(activeSeason, ep.episode_number, ep.name)}
+                        onClick={() => toggleEpisodeWatched(activeSeason, ep)}
                         className={`w-8 h-8 rounded-full shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
                           checked ? "bg-[#E0A958] text-[#08080A]" : "bg-[#1B1B21] text-[#A1A1AA]"
                         }`}

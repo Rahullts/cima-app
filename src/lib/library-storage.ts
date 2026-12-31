@@ -232,7 +232,7 @@ function dedupeActivities(activities: TimelineActivity[]): TimelineActivity[] {
   const out: TimelineActivity[] = [];
   for (const act of activities) {
     if (!act || !act.type) continue;
-    const sig = act.id || `${act.type}:${act.tmdb_id || ""}:${act.occurred_at || ""}`;
+    const sig = act.client_event_id || act.id || `${act.type}:${act.media_type || "movie"}:${act.tmdb_id || ""}:${act.season_number ?? ""}:${act.episode_number ?? ""}:${act.occurred_at || ""}`;
     if (seen.has(sig)) continue;
     seen.add(sig);
     out.push(act);

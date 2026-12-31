@@ -115,7 +115,14 @@ export interface Collection {
 
 export type TimelineActivityType =
   | "added"
+  | "removed_from_watchlist"
   | "watched"
+  | "rewatched"
+  | "series_started"
+  | "episode_watched"
+  | "season_completed"
+  | "series_completed"
+  | "series_rewatched"
   | "viewed"
   | "favorited"
   | "rated"
@@ -127,6 +134,7 @@ export type TimelineActivityType =
 
 export interface TimelineActivity {
   id: string;
+  client_event_id?: string;
   type: TimelineActivityType;
   tmdb_id?: number;
   media_type?: MediaType;
@@ -134,6 +142,10 @@ export interface TimelineActivity {
   poster_path?: string;
   rating?: number;
   review?: string;
+  season_number?: number;
+  episode_id?: number;
+  episode_number?: number;
+  episode_title?: string;
   metadata?: Record<string, any>;
   occurred_at: string;
 }

@@ -13,7 +13,7 @@ import {
   getMovieTimestampMs,
   clearConsumedGuestLibraryStorage,
 } from "@/lib/library-storage";
-import { ensureCatalogMovieId } from "./library-repository";
+import { ensureCatalogMovieId, recordMovieActivityResult } from "./library-repository";
 
 export interface MigrationResult {
   success: boolean;
@@ -288,7 +288,14 @@ export async function migrateLocalDataToSupabase(
         const validTypes = new Set([
           "viewed",
           "added",
+          "removed_from_watchlist",
           "watched",
+          "rewatched",
+          "series_started",
+          "episode_watched",
+          "season_completed",
+          "series_completed",
+          "series_rewatched",
           "favorited",
           "rated",
           "reviewed",
@@ -300,55 +307,25 @@ export async function migrateLocalDataToSupabase(
         const filteredActivities = localActivities.filter((a) => validTypes.has(a.type));
 
         for (const act of filteredActivities) {
-          const dbType: "viewed" | "added" | "watched" =
-            act.type === "viewed"
-              ? "viewed"
-              : act.type === "watched" || act.type === "rated" || act.type === "reviewed"
-              ? "watched"
-              : "added";
-
-          const { data: existingAct } = await supabase
-            .from("movie_activities")
-            .select("id")
-            .eq("user_id", userId)
-            .eq("activity_type", dbType)
-            .eq("occurred_at", act.occurred_at || "")
-            .maybeSingle();
-
-          if (existingAct) {
-            continue;
-          }
-
-          let catalogMovieId: string | null = null;
-          if (act.tmdb_id) {
-            const { data: m } = await supabase
-              .from("movies")
-              .select("id")
-              .eq("tmdb_id", act.tmdb_id)
-              .maybeSingle();
-            if (m) catalogMovieId = m.id;
-          }
-
-          const mergedMetadata = {
-            ...(act.metadata || {}),
-            event_type: act.type,
-            ...(act.title ? { title: act.title } : {}),
-            ...(act.poster_path ? { poster_path: act.poster_path } : {}),
-            ...(act.rating !== undefined ? { rating: act.rating } : {}),
-            ...(act.review !== undefined ? { review: act.review } : {}),
-          };
-
-          const { error: actErr } = await supabase.from("movie_activities").insert({
-            user_id: userId,
-            movie_id: catalogMovieId,
-            tmdb_id: act.tmdb_id || null,
-            activity_type: dbType,
+          const res = await recordMovieActivityResult(supabase, userId, {
+            id: act.id,
+            client_event_id: act.client_event_id || act.id,
+            type: act.type,
+            tmdb_id: act.tmdb_id,
+            media_type: act.media_type === "tv" ? "tv" : "movie",
+            title: act.title,
+            poster_path: act.poster_path,
+            rating: act.rating,
+            review: act.review,
+            season_number: act.season_number,
+            episode_id: act.episode_id,
+            episode_number: act.episode_number,
+            episode_title: act.episode_title,
+            metadata: act.metadata,
             occurred_at: act.occurred_at || new Date().toISOString(),
-            metadata: mergedMetadata as any,
-            created_at: new Date().toISOString(),
           });
 
-          if (!actErr) {
+          if (res.ok) {
             activitiesMigrated++;
           } else {
             hadError = true;

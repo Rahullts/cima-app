@@ -1,5 +1,20 @@
-import { redirect } from "next/navigation";
+import * as React from "react";
+import { CimaApp } from "@/components/cima/cima-app";
 
-export default function TimelineRedirectPage() {
-  redirect("/library?tab=timeline");
+export const dynamic = "force-dynamic";
+
+function CimaRouteFallback() {
+  return (
+    <div className="min-h-[100dvh] w-full bg-[#08080A] flex items-center justify-center text-[#A1A1AA] text-[13px] cima-body">
+      Loading CIMA…
+    </div>
+  );
+}
+
+export default function TimelinePage() {
+  return (
+    <React.Suspense fallback={<CimaRouteFallback />}>
+      <CimaApp initialTab="home" initialTimelineOpen={true} />
+    </React.Suspense>
+  );
 }

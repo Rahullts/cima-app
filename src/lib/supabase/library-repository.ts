@@ -429,28 +429,75 @@ export async function fetchUserCollections(
 /**
  * Fetches user movie journey timeline activities.
  */
+const TIMELINE_ACTIVITY_EXTENDED_COLS = `
+  id,
+  activity_type,
+  media_type,
+  tmdb_id,
+  client_event_id,
+  season_number,
+  episode_id,
+  episode_number,
+  episode_title,
+  occurred_at,
+  metadata,
+  movies:movie_id (
+    title,
+    poster_path,
+    media_type
+  )
+`;
+
+const TIMELINE_ACTIVITY_LEGACY_COLS = `
+  id,
+  activity_type,
+  tmdb_id,
+  occurred_at,
+  metadata,
+  movies:movie_id (
+    title,
+    poster_path
+  )
+`;
+
+function isMissingTimelineSchemaError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code || "");
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    code === "42703" ||
+    code === "PGRST204" ||
+    code === "23514" ||
+    msg.includes("client_event_id") ||
+    msg.includes("season_number") ||
+    msg.includes("episode_id") ||
+    msg.includes("episode_number") ||
+    msg.includes("episode_title") ||
+    msg.includes("chk_movie_activities_type")
+  );
+}
+
 export async function fetchUserActivitiesResult(
   supabase: SupabaseClient<Database>,
   userId: string
 ): Promise<FetchResult<TimelineActivity>> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("movie_activities")
-    .select(
-      `
-      id,
-      activity_type,
-      tmdb_id,
-      occurred_at,
-      metadata,
-      movies:movie_id (
-        title,
-        poster_path
-      )
-    `
-    )
+    .select(TIMELINE_ACTIVITY_EXTENDED_COLS)
     .eq("user_id", userId)
     .order("occurred_at", { ascending: false })
-    .limit(300);
+    .limit(2000);
+
+  if (error && isMissingTimelineSchemaError(error)) {
+    const legacy = await supabase
+      .from("movie_activities")
+      .select(TIMELINE_ACTIVITY_LEGACY_COLS)
+      .eq("user_id", userId)
+      .order("occurred_at", { ascending: false })
+      .limit(2000);
+    data = legacy.data as any;
+    error = legacy.error;
+  }
 
   if (error || !data) {
     console.error("Error fetching user activities:", error);
@@ -466,15 +513,26 @@ export async function fetchUserActivitiesResult(
     error: null,
     data: data.map((row: any) => {
       const meta = row.movies || {};
-      const resolvedType = (row.metadata?.event_type || row.activity_type) as TimelineActivity["type"];
+      const rowMeta = row.metadata || {};
+      const resolvedType = (rowMeta.event_type || row.activity_type) as TimelineActivity["type"];
+      const resolvedMediaType: MediaType =
+        row.media_type === "tv" || meta.media_type === "tv" || rowMeta.media_type === "tv"
+          ? "tv"
+          : "movie";
       return {
         id: row.id,
+        client_event_id: row.client_event_id || rowMeta.client_event_id || undefined,
         type: resolvedType,
-        tmdb_id: row.tmdb_id,
-        title: meta.title || row.metadata?.title || "Movie Event",
-        poster_path: meta.poster_path || row.metadata?.poster_path,
-        rating: row.metadata?.rating,
-        review: row.metadata?.review,
+        tmdb_id: row.tmdb_id ?? rowMeta.series_tmdb_id ?? undefined,
+        media_type: resolvedMediaType,
+        title: rowMeta.title || meta.title || (resolvedMediaType === "tv" ? "Series Event" : "Movie Event"),
+        poster_path: rowMeta.poster_path || meta.poster_path || undefined,
+        rating: rowMeta.rating,
+        review: rowMeta.review,
+        season_number: row.season_number ?? rowMeta.season_number ?? undefined,
+        episode_id: row.episode_id ?? rowMeta.episode_id ?? undefined,
+        episode_number: row.episode_number ?? rowMeta.episode_number ?? undefined,
+        episode_title: row.episode_title ?? rowMeta.episode_title ?? undefined,
         metadata: row.metadata || undefined,
         occurred_at: row.occurred_at,
       };
@@ -971,48 +1029,95 @@ export async function deleteUserCollection(
   return res.ok;
 }
 
+function mapLegacyDbActivityType(type: TimelineActivity["type"]): "viewed" | "added" | "watched" {
+  if (type === "viewed") return "viewed";
+  if (
+    type === "watched" ||
+    type === "rewatched" ||
+    type === "episode_watched" ||
+    type === "season_completed" ||
+    type === "series_completed" ||
+    type === "series_rewatched" ||
+    type === "rated" ||
+    type === "reviewed"
+  ) {
+    return "watched";
+  }
+  return "added";
+}
+
 export async function recordMovieActivityResult(
   supabase: SupabaseClient<Database>,
   userId: string,
-  activity: Omit<TimelineActivity, "id">
+  activity: Omit<TimelineActivity, "id"> & { id?: string }
 ): Promise<RepoResult> {
+  const mediaType: MediaType = activity.media_type === "tv" ? "tv" : "movie";
   let catalogMovieId: string | null = null;
   if (activity.tmdb_id) {
     const { data: m } = await supabase
       .from("movies")
       .select("id")
+      .eq("media_type", mediaType)
       .eq("tmdb_id", activity.tmdb_id)
       .maybeSingle();
     if (m) catalogMovieId = m.id;
   }
 
+  const clientEventId = activity.client_event_id || activity.id || null;
   const metadataPayload = {
     ...(activity.metadata || {}),
     event_type: activity.type,
+    media_type: mediaType,
+    ...(clientEventId ? { client_event_id: clientEventId } : {}),
     ...(activity.title ? { title: activity.title } : {}),
     ...(activity.poster_path ? { poster_path: activity.poster_path } : {}),
     ...(activity.rating !== undefined ? { rating: activity.rating } : {}),
     ...(activity.review !== undefined ? { review: activity.review } : {}),
+    ...(mediaType === "tv" && activity.tmdb_id ? { series_tmdb_id: activity.tmdb_id } : {}),
+    ...(activity.season_number !== undefined ? { season_number: activity.season_number } : {}),
+    ...(activity.episode_id !== undefined ? { episode_id: activity.episode_id } : {}),
+    ...(activity.episode_number !== undefined ? { episode_number: activity.episode_number } : {}),
+    ...(activity.episode_title ? { episode_title: activity.episode_title } : {}),
   };
 
-  // Map rich client timeline events onto the base SQL CHECK constraint ('viewed' | 'added' | 'watched')
-  // while preserving exact semantic `event_type` in metadata across reloads.
-  const dbActivityType: "viewed" | "added" | "watched" =
-    activity.type === "viewed"
-      ? "viewed"
-      : activity.type === "watched" || activity.type === "rated" || activity.type === "reviewed"
-      ? "watched"
-      : "added";
+  const occurredAt = activity.occurred_at || new Date().toISOString();
+  const createdAt = new Date().toISOString();
 
-  const { error } = await supabase.from("movie_activities").insert({
+  let { error } = await supabase.from("movie_activities").insert({
     user_id: userId,
     movie_id: catalogMovieId,
     tmdb_id: activity.tmdb_id || null,
-    activity_type: dbActivityType,
-    occurred_at: activity.occurred_at || new Date().toISOString(),
+    media_type: mediaType,
+    activity_type: activity.type,
+    client_event_id: clientEventId,
+    season_number: activity.season_number ?? null,
+    episode_id: activity.episode_id ?? null,
+    episode_number: activity.episode_number ?? null,
+    episode_title: activity.episode_title || null,
+    occurred_at: occurredAt,
     metadata: Object.keys(metadataPayload).length > 0 ? (metadataPayload as any) : null,
-    created_at: new Date().toISOString(),
+    created_at: createdAt,
   });
+
+  // Treat duplicate client_event_id conflicts cleanly as idempotent success
+  if (error?.code === "23505") {
+    return { ok: true };
+  }
+
+  // Backward-compatible fallback if Migration 10 columns/constraint aren't live yet
+  if (error && isMissingTimelineSchemaError(error)) {
+    const legacy = await supabase.from("movie_activities").insert({
+      user_id: userId,
+      movie_id: catalogMovieId,
+      tmdb_id: activity.tmdb_id || null,
+      activity_type: mapLegacyDbActivityType(activity.type),
+      occurred_at: occurredAt,
+      metadata: Object.keys(metadataPayload).length > 0 ? (metadataPayload as any) : null,
+      created_at: createdAt,
+    });
+    if (legacy.error?.code === "23505") return { ok: true };
+    error = legacy.error;
+  }
 
   if (error) {
     return {

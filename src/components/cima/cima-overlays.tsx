@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, CreditCard, Loader2, LogIn, LogOut, Search, Share2, Sliders, User, X } from "lucide-react";
+import { ArrowUpRight, CreditCard, History, Loader2, LogIn, LogOut, Search, Share2, Sliders, User, X } from "lucide-react";
 import {
   CimaArtwork,
   CimaPosterQuickActions,
@@ -300,6 +300,7 @@ export function ProfileBottomSheet({
   autoSaveEnabled,
   onToggleAutoSave,
   onOpenAccount,
+  onOpenTimeline,
   onSignIn,
   onSignOut,
   onClose,
@@ -312,6 +313,7 @@ export function ProfileBottomSheet({
   autoSaveEnabled: boolean;
   onToggleAutoSave: () => void;
   onOpenAccount: (tab: "profile" | "settings" | "billing") => void;
+  onOpenTimeline: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onClose: () => void;
@@ -401,8 +403,8 @@ export function ProfileBottomSheet({
           </button>
         </div>
 
-        {/* Unified CIMA account sections (no jump to legacy Cineaste UI) */}
-        <div className="grid grid-cols-3 gap-1.5">
+        {/* Unified CIMA account sections + single Timeline option */}
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -413,6 +415,17 @@ export function ProfileBottomSheet({
           >
             <User className="w-3 h-3 text-[#E0A958]" />
             <span>Profile</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenTimeline();
+            }}
+            className="py-2 px-2 rounded-xl bg-[#1B1B21] hover:bg-[#24242C] text-[11px] font-medium text-[#F5F5F7] flex items-center justify-center gap-1 cursor-pointer transition-colors"
+          >
+            <History className="w-3 h-3 text-[#E0A958]" />
+            <span>Timeline</span>
           </button>
           <button
             type="button"

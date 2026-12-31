@@ -689,19 +689,34 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     [commitActivities]
   );
 
+function createTimelineEventId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `act-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
   const pushActivity = React.useCallback(
     async (
       uid: string | null,
       epoch: number,
-      act: Omit<TimelineActivity, "id" | "occurred_at">,
+      act: Omit<TimelineActivity, "id" | "occurred_at"> & { occurred_at?: string; client_event_id?: string },
       persistToCloud = true
     ): Promise<TimelineActivity> => {
+      const eventId = act.client_event_id || createTimelineEventId();
       const entry: TimelineActivity = {
         ...act,
-        id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        occurred_at: new Date().toISOString(),
+        id: eventId,
+        client_event_id: eventId,
+        media_type: act.media_type === "tv" ? "tv" : "movie",
+        occurred_at: act.occurred_at || new Date().toISOString(),
       };
-      const next = [entry, ...activitiesRef.current].slice(0, 100);
+      const next = [
+        entry,
+        ...activitiesRef.current.filter(
+          (a) => (a.client_event_id || a.id) !== eventId
+        ),
+      ].slice(0, 2000);
       commitActivities(uid, next, true);
 
       if (persistToCloud && uid && isSupabaseConfigured) {
@@ -711,12 +726,19 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         const supabase = getBrowserClient();
         if (!supabase) return entry;
         await recordMovieActivityResult(supabase, uid, {
+          id: entry.id,
+          client_event_id: entry.client_event_id,
           type: entry.type,
           tmdb_id: entry.tmdb_id,
+          media_type: entry.media_type,
           title: entry.title,
           poster_path: entry.poster_path,
           rating: entry.rating,
           review: entry.review,
+          season_number: entry.season_number,
+          episode_id: entry.episode_id,
+          episode_number: entry.episode_number,
+          episode_title: entry.episode_title,
           metadata: entry.metadata,
           occurred_at: entry.occurred_at,
         });
@@ -842,6 +864,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         setSyncError(null);
         if (actEntry) {
           await recordMovieActivityResult(sessionCheck.supabase, uid, {
+            id: actEntry.id,
+            client_event_id: actEntry.client_event_id,
             type: actEntry.type,
             tmdb_id: actEntry.tmdb_id,
             media_type: mediaType,
@@ -876,19 +900,38 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       const nextList = moviesRef.current.filter((m) => getCompositeKey(m) !== mediaKey);
       commitMovies(uid, nextList, true);
 
+      // Preserve history even after item is removed from the Library
+      let actPromise: Promise<TimelineActivity> | null = null;
+      if (previousMovie && previousMovie.status === "want") {
+        actPromise = pushActivity(
+          uid,
+          epoch,
+          {
+            type: "removed_from_watchlist",
+            tmdb_id: tmdbId,
+            media_type: mediaType,
+            title: previousMovie.title,
+            poster_path: previousMovie.poster_path,
+          },
+          false
+        );
+      }
+
       if (!uid || !isSupabaseConfigured) {
+        if (actPromise) await actPromise;
         setSyncError(null);
         return { ok: true };
       }
 
       return enqueueMovieMutation(mediaKey, async () => {
+        const actEntry = actPromise ? await actPromise : null;
         if (epoch !== mutationEpochRef.current || activeUserIdRef.current !== uid) {
           return { ok: false, error: "Account state changed during removal." };
         }
 
         const sessionCheck = await verifyCloudSession(uid);
         if (!sessionCheck.ok) {
-          rollbackMovieSnapshot(uid, epoch, mediaKey, seq, previousMovie);
+          rollbackMovieSnapshot(uid, epoch, mediaKey, seq, previousMovie, actEntry?.id);
           const msg = formatSyncErrorMessage(sessionCheck, "remove title from library");
           setSyncError(msg);
           return { ok: false, error: msg, isAuthError: sessionCheck.isAuthError };
@@ -896,19 +939,32 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
         const res = await deleteUserMovieResult(sessionCheck.supabase, uid, tmdbId, mediaType);
         if (!res.ok) {
-          rollbackMovieSnapshot(uid, epoch, mediaKey, seq, previousMovie);
+          rollbackMovieSnapshot(uid, epoch, mediaKey, seq, previousMovie, actEntry?.id);
           const msg = formatSyncErrorMessage(res, "remove title from library");
           setSyncError(msg);
           return { ok: false, error: msg, isAuthError: res.isAuthError };
         }
 
         setSyncError(null);
+        if (actEntry) {
+          await recordMovieActivityResult(sessionCheck.supabase, uid, {
+            id: actEntry.id,
+            client_event_id: actEntry.client_event_id,
+            type: actEntry.type,
+            tmdb_id: actEntry.tmdb_id,
+            media_type: mediaType,
+            title: actEntry.title,
+            poster_path: actEntry.poster_path,
+            occurred_at: actEntry.occurred_at,
+          });
+        }
         return { ok: true };
       });
     },
     [
       nextMovieSeq,
       commitMovies,
+      pushActivity,
       enqueueMovieMutation,
       verifyCloudSession,
       rollbackMovieSnapshot,
@@ -963,11 +1019,21 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       ];
       commitMovies(uid, nextList, true);
 
+      const wasAlreadyWatched = existing?.status === "watched";
+      const watchEventType =
+        mediaType === "tv"
+          ? wasAlreadyWatched
+            ? "series_rewatched"
+            : "series_completed"
+          : wasAlreadyWatched
+          ? "rewatched"
+          : "watched";
+
       const actPromise = pushActivity(
         uid,
         epoch,
         {
-          type: rating ? "rated" : "watched",
+          type: watchEventType,
           tmdb_id: tmdbId,
           media_type: mediaType,
           title: movie.title,
@@ -1012,6 +1078,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
         setSyncError(null);
         await recordMovieActivityResult(sessionCheck.supabase, uid, {
+          id: actEntry.id,
+          client_event_id: actEntry.client_event_id,
           type: actEntry.type,
           tmdb_id: actEntry.tmdb_id,
           media_type: mediaType,
@@ -1113,6 +1181,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         setSyncError(null);
         if (actEntry) {
           await recordMovieActivityResult(sessionCheck.supabase, uid, {
+            id: actEntry.id,
+            client_event_id: actEntry.client_event_id,
             type: actEntry.type,
             tmdb_id: actEntry.tmdb_id,
             media_type: mediaType,
@@ -1175,11 +1245,46 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
       let actPromise: Promise<TimelineActivity> | null = null;
       if (status === "watched") {
+        const wasWatched = existing.status === "watched";
+        const watchType =
+          mediaType === "tv"
+            ? wasWatched
+              ? "series_rewatched"
+              : "series_completed"
+            : wasWatched
+            ? "rewatched"
+            : "watched";
         actPromise = pushActivity(
           uid,
           epoch,
           {
-            type: "watched",
+            type: watchType,
+            tmdb_id: tmdbId,
+            media_type: mediaType,
+            title: existing.title,
+            poster_path: existing.poster_path,
+          },
+          false
+        );
+      } else if (status === "watching" && mediaType === "tv" && existing.status !== "watching") {
+        actPromise = pushActivity(
+          uid,
+          epoch,
+          {
+            type: "series_started",
+            tmdb_id: tmdbId,
+            media_type: "tv",
+            title: existing.title,
+            poster_path: existing.poster_path,
+          },
+          false
+        );
+      } else if (status === "want" && existing.status !== "want") {
+        actPromise = pushActivity(
+          uid,
+          epoch,
+          {
+            type: "added",
             tmdb_id: tmdbId,
             media_type: mediaType,
             title: existing.title,
@@ -1224,6 +1329,8 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         setSyncError(null);
         if (actEntry) {
           await recordMovieActivityResult(sessionCheck.supabase, uid, {
+            id: actEntry.id,
+            client_event_id: actEntry.client_event_id,
             type: actEntry.type,
             tmdb_id: actEntry.tmdb_id,
             media_type: mediaType,

@@ -45,6 +45,7 @@ import {
   CimaAccountView,
   type CimaAccountTab,
 } from "@/components/cima/cima-account-view";
+import { CimaTimelineView } from "@/components/cima/cima-timeline-view";
 import { filterSafePublicMovies } from "@/lib/content-safety";
 import { useLibrary } from "@/lib/library-store";
 import { getCompositeKey, getMediaType, isSameMedia } from "@/lib/media-identity";
@@ -223,12 +224,14 @@ export function CimaApp({
   initialLibrarySection = "watchlist",
   initialDetail = null,
   initialAccountTab = null,
+  initialTimelineOpen = false,
   initialPersonId = null,
 }: {
   initialTab?: CimaTab;
   initialLibrarySection?: CimaLibrarySection;
   initialDetail?: { id: number; mediaType: MediaType } | null;
   initialAccountTab?: CimaAccountTab | null;
+  initialTimelineOpen?: boolean;
   initialPersonId?: number | null;
 }) {
   const searchParams = useSearchParams();
@@ -247,6 +250,7 @@ export function CimaApp({
   const [accountTab, setAccountTab] = React.useState<CimaAccountTab | null>(
     initialAccountTab
   );
+  const [timelineOpen, setTimelineOpen] = React.useState(initialTimelineOpen);
   const [selectedPerson, setSelectedPerson] = React.useState<{
     id: number;
     name?: string;
@@ -851,6 +855,7 @@ export function CimaApp({
     const id = Number(item.tmdb_id || item.id);
     if (!Number.isInteger(id) || id <= 0) return;
     setAccountTab(null);
+    setTimelineOpen(false);
     setSelectedPerson(null);
     setSelectedDetail({
       id,
@@ -865,6 +870,7 @@ export function CimaApp({
   const openPerson = (personId: number, name?: string) => {
     if (!Number.isInteger(personId) || personId <= 0) return;
     setAccountTab(null);
+    setTimelineOpen(false);
     setSelectedPerson({ id: personId, name, returnDetail: selectedDetail });
     setSelectedDetail(null);
     if (typeof window !== "undefined") {
@@ -876,6 +882,7 @@ export function CimaApp({
     setSelectedDetail(null);
     setSelectedPerson(null);
     setAccountTab(null);
+    setTimelineOpen(false);
     setActiveTab("home");
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "auto" });
@@ -936,7 +943,7 @@ export function CimaApp({
 
   const handleLogRewatch = async (entry: DiaryRow) => {
     await library.addActivity({
-      type: "watched",
+      type: entry.mediaType === "tv" ? "series_rewatched" : "rewatched",
       tmdb_id: entry.tmdbId,
       title: entry.movie.title,
       poster_path: entry.movie.poster_path,
@@ -988,7 +995,7 @@ export function CimaApp({
       ? `@${user.handle.replace(/^@/, "")}`
       : "Local vault · Sign in to sync";
 
-  const isOverlayPage = Boolean(selectedDetail || selectedPerson || accountTab);
+  const isOverlayPage = Boolean(selectedDetail || selectedPerson || accountTab || timelineOpen);
 
   return (
     <div className="min-h-[100dvh] w-full bg-[#08080A] cima-body antialiased text-[#F5F5F7] selection:bg-[#E0A958]/30 overflow-x-clip">
@@ -1031,6 +1038,31 @@ export function CimaApp({
             }}
             onOpenDetail={(m, t) => openDetail(m, t)}
             onToast={showToast}
+          />
+        ) : timelineOpen ? (
+          <CimaTimelineView
+            onBack={() => {
+              setTimelineOpen(false);
+              if (typeof window !== "undefined" && /^\/timeline\b/.test(window.location.pathname)) {
+                window.history.replaceState({}, "", "/");
+              }
+            }}
+            onGoHome={() => {
+              setTimelineOpen(false);
+              setActiveTab("home");
+              if (typeof window !== "undefined" && /^\/timeline\b/.test(window.location.pathname)) {
+                window.history.replaceState({}, "", "/");
+              }
+            }}
+            onOpenSearch={() => setQuickSearchOpen(true)}
+            onOpenProfile={() => {
+              setTimelineOpen(false);
+              setAccountTab("profile");
+              if (typeof window !== "undefined" && /^\/timeline\b/.test(window.location.pathname)) {
+                window.history.replaceState({}, "", "/");
+              }
+            }}
+            onOpenDetail={(m, t) => openDetail(m, t)}
           />
         ) : accountTab ? (
           <CimaAccountView
@@ -2051,7 +2083,17 @@ export function CimaApp({
         onOpenAccount={(tab) => {
           setSelectedDetail(null);
           setSelectedPerson(null);
+          setTimelineOpen(false);
           setAccountTab(tab);
+          if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }
+        }}
+        onOpenTimeline={() => {
+          setSelectedDetail(null);
+          setSelectedPerson(null);
+          setAccountTab(null);
+          setTimelineOpen(true);
           if (typeof window !== "undefined") {
             window.scrollTo({ top: 0, behavior: "auto" });
           }
